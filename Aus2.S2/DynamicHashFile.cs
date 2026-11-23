@@ -66,7 +66,7 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
             return false;
         }
 
-        if (block.ValidCount < BlockingFactor)
+        if (node.RecordCount < BlockingFactor)
         {
             block.Add(record);
             WriteBlock(node.BlockIndex, block);
@@ -85,7 +85,7 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         ulong hash = key.GetHash();
         var (node, depth) = FindExternal(hash);
 
-        if (node.BlockIndex == BlockFile.NoBlock)
+        if (node.RecordCount == 0)
         {
             return null;
         }
