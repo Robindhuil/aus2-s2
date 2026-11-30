@@ -37,15 +37,13 @@ public static class FixedTests
         Console.WriteLine("Test 1 (IntRecord): OK");
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-13)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-13, AI-27)
     public static void TestBlock()
     {
         Console.WriteLine("Spúšťam Test 2 pre Block...");
 
         int f = 3;
         Block<IntRecord> block = new Block<IntRecord>(f);
-        block.NextFree = 10;
-        block.PrevFree = 2;
 
         IntRecord r1 = new IntRecord(42, 999);
         block.Add(r1);
@@ -74,16 +72,6 @@ public static class FixedTests
             throw new Exception("ValidCount nesedí! Pôvodný: " + block.ValidCount + ", načítaný: " + loaded.ValidCount);
         }
 
-        if (loaded.NextFree != block.NextFree)
-        {
-            throw new Exception("NextFree nesedí! Pôvodný: " + block.NextFree + ", načítaný: " + loaded.NextFree);
-        }
-
-        if (loaded.PrevFree != block.PrevFree)
-        {
-            throw new Exception("PrevFree nesedí! Pôvodný: " + block.PrevFree + ", načítaný: " + loaded.PrevFree);
-        }
-
         IntRecord loadedR1 = loaded.GetRecord(0);
         if (loadedR1.Key != r1.Key || loadedR1.Value != r1.Value)
         {
@@ -93,7 +81,7 @@ public static class FixedTests
         Console.WriteLine("Test 2 (Block): OK");
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-13)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-13)
     public static void TestBlockFile()
     {
         Console.WriteLine("Spúšťam Test 3 pre BlockFile...");
@@ -261,7 +249,7 @@ public static class FixedTests
         }
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-2, AI-9, AI-14)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-9, AI-14)
     // príklad z prednášky (f = 2): overí prenosy, tvar trie a obsah blokov
     public static void LectureExample()
     {
@@ -351,7 +339,7 @@ public static class FixedTests
         }
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-14)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-14)
     // prvý znak reťazca z prednášky je prvý čítaný bit, teda bit 0
     private static ulong LectureHash(string bits)
     {
@@ -366,7 +354,7 @@ public static class FixedTests
         return hash;
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-14)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-14)
     private static void CheckLectureLeaf(DynamicHashFile<FixedHashRecord> file, TrieNode node, InternalNode parent,
         string prefix, int blockIndex, params int[] keys)
     {
@@ -401,7 +389,7 @@ public static class FixedTests
         }
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-2, AI-15)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-15)
     // f + 1 záznamov s rovnakým hešom sa odmietne a štruktúra ostane použiteľná
     public static void Collision()
     {
@@ -497,7 +485,7 @@ public static class FixedTests
         }
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-15)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-15)
     // reťazce s diakritikou, krajné dĺžky, deterministický heš a poškodené dáta
     public static void TestPersonRecord()
     {
@@ -567,7 +555,295 @@ public static class FixedTests
         Console.WriteLine("Test 8 (PersonRecord): OK");
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-15)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23)
+    // každá kombinácia f, počtu záznamov a mazanej pozície vrátane neexistujúceho kľúča
+    public static void TestBlockRemove()
+    {
+        Console.WriteLine("Spúšťam Test 9 pre Block.Remove...");
+
+        for (int f = 1; f <= 5; f++)
+        {
+            for (int count = 0; count <= f; count++)
+            {
+                for (int position = 0; position <= count; position++)
+                {
+                    string state = "f=" + f + ", záznamov " + count + ", pozícia " + position;
+                    Block<IntRecord> block = new Block<IntRecord>(f);
+                    for (int i = 0; i < count; i++)
+                    {
+                        block.Add(new IntRecord(i, 100 + i));
+                    }
+
+                    // iná hodnota než v bloku: záznam sa musí hľadať len podľa kľúča
+                    IntRecord? removed = block.Remove(new IntRecord(position, -1));
+
+                    bool exists = position < count;
+                    Check(exists ? removed != null && removed.Key == position && removed.Value == 100 + position : removed == null,
+                        state + ": Remove vrátil " + removed);
+                    Check(block.ValidCount == (exists ? count - 1 : count), state + ": ValidCount je " + block.ValidCount);
+
+                    for (int i = 0; i < count; i++)
+                    {
+                        IntRecord? found = block.FindByKey(new IntRecord(i, -1));
+                        Check(i == position ? found == null : found != null && found.Value == 100 + i,
+                            state + ": kľúč " + i + " po mazaní nesedí");
+                    }
+                }
+            }
+        }
+
+        Console.WriteLine("Test 9 (Block.Remove): OK");
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23)
+    // uvoľnenie v strede a na konci, skrátenie o viac blokov, najnižší voľný blok, neplatné indexy
+    public static void TestFreeBlocks()
+    {
+        Console.WriteLine("Spúšťam Test 10 pre voľné bloky...");
+
+        const int blockSize = 4;
+        string filePath = "test_freeblocks.bin";
+        try
+        {
+            File.Delete(filePath);
+            using (BlockFile file = new BlockFile(filePath, blockSize))
+            {
+                byte[] buffer = new byte[blockSize];
+                for (int i = 0; i < 70; i++)
+                {
+                    Check(file.Allocate() == i, "Nový blok má byť na konci súboru!");
+                    BitConverter.TryWriteBytes(buffer, i);
+                    file.WriteBlock(i, buffer);
+                }
+                long reads = file.Reads;
+                long writes = file.Writes;
+
+                // 31 a 35: hranica a druhá polovica 64-bitového slova
+                file.Free(35);
+                CheckFree(file, 70, 35);
+                file.Free(31);
+                CheckFree(file, 70, 31, 35);
+                Check(Throws<ArgumentOutOfRangeException>(() => file.Free(35)), "Dvojité uvoľnenie sa musí odmietnuť!");
+                Check(Throws<ArgumentOutOfRangeException>(() => file.Free(-1)), "Záporný index sa musí odmietnuť!");
+                Check(Throws<ArgumentOutOfRangeException>(() => file.Free(70)), "Index za koncom súboru sa musí odmietnuť!");
+                CheckFree(file, 70, 31, 35);
+
+                Check(file.Allocate() == 31, "Pridelí sa najnižší voľný blok 31!");
+                Check(file.Allocate() == 35, "Pridelí sa voľný blok 35!");
+                CheckFree(file, 70);
+
+                file.Free(68);
+                file.Free(67);
+                CheckFree(file, 70, 67, 68);
+                file.Free(69);
+                CheckFree(file, 67);
+                Check(file.Reads == reads && file.Writes == writes, "Uvoľnenie a pridelenie bloku nesmie robiť prenosy!");
+
+                // po opätovnom raste nesmú byť nové bloky označené ako voľné
+                Check(file.Allocate() == 67, "Nový blok má byť na konci súboru!");
+                Check(file.Allocate() == 68, "Nový blok má byť na konci súboru!");
+                file.WriteBlock(68, buffer);
+                CheckFree(file, 69);
+
+                for (int i = 0; i < 67; i++)
+                {
+                    file.ReadBlock(i, buffer);
+                    Check(BitConverter.ToInt32(buffer) == i, "Blok " + i + " má cudzie dáta!");
+                }
+
+                for (int i = 0; i < 69; i++)
+                {
+                    file.Free(i);
+                }
+                CheckFree(file, 0);
+                Check(Throws<ArgumentOutOfRangeException>(() => file.Free(0)), "V prázdnom súbore niet čo uvoľniť!");
+            }
+
+            Console.WriteLine("Test 10 (voľné bloky): OK");
+        }
+        finally
+        {
+            File.Delete(filePath);
+        }
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23)
+    private static void CheckFree(BlockFile file, int blockCount, params int[] free)
+    {
+        Check(file.BlockCount == blockCount, "BlockCount je " + file.BlockCount + ", má byť " + blockCount);
+        Check(file.FreeCount == free.Length, "FreeCount je " + file.FreeCount + ", má byť " + free.Length);
+        Check(file.Length == (long)blockCount * file.BlockSize, "Dĺžka súboru je " + file.Length);
+
+        for (int i = 0; i < blockCount + 64; i++)
+        {
+            Check(file.IsFree(i) == (Array.IndexOf(free, i) >= 0), "IsFree(" + i + ") je " + file.IsFree(i));
+        }
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23, AI-26)
+    // spätné mazanie príkladu z prednášky: prenosy, trie, voľné bloky a skracovanie súboru
+    public static void LectureDelete()
+    {
+        Console.WriteLine("Spúšťam Test 11 pre LectureDelete (39, 27, 18, 36)...");
+
+        string filePath = "test_lecture_delete.bin";
+        try
+        {
+            File.Delete(filePath);
+            using (DynamicHashFile<FixedHashRecord> file = new DynamicHashFile<FixedHashRecord>(filePath, blockingFactor: 2))
+            {
+                FixedHashRecord r27 = new FixedHashRecord(27, LectureHash("0101"));
+                FixedHashRecord r18 = new FixedHashRecord(18, LectureHash("1110"));
+                FixedHashRecord r39 = new FixedHashRecord(39, LectureHash("0001"));
+                FixedHashRecord r36 = new FixedHashRecord(36, LectureHash("0110"));
+                foreach (FixedHashRecord record in new[] { r27, r18, r39, r36 })
+                {
+                    Check(file.Insert(record), "Záznam " + record.Key + " sa nevložil!");
+                }
+
+                DeleteFixed(file, new FixedHashRecord(99, LectureHash("0101")), false, 1, 0);
+                CheckBlocks(file, 3, 0);
+
+                // vyprázdnený list splynie s bratom bez ďalšieho prenosu
+                DeleteFixed(file, r39, true, 1, 0);
+                CheckBlocks(file, 3, 1);
+                InternalNode? root = file.Root as InternalNode;
+                Check(root != null && root.Parent == null, "Po vymazaní 39 musí byť koreň interný!");
+                CheckLeaf(root!.Left, root, 2, 2);
+                CheckLeaf(root.Right, root, 1, 1);
+
+                // blok 0 je voľný, na disku v ňom ostal záznam 39
+                StringWriter dump = new StringWriter();
+                file.Dump(dump);
+                Check(dump.ToString().Contains("blok 0 @0  voľný") && !dump.ToString().Contains("Key=39"),
+                    "Výpis musí označiť voľný blok a nesmie ukázať jeho staré záznamy!");
+
+                // zlúčenie dvoch neprázdnych blokov, ostane nižší index
+                DeleteFixed(file, r27, true, 2, 1);
+                CheckBlocks(file, 2, 1);
+                CheckLeaf(file.Root, null, 1, 2);
+                Check(file.Find(r18) != null && file.Find(r36) != null, "Po zlúčení sa stratil záznam!");
+
+                DeleteFixed(file, r18, true, 1, 1);
+                CheckBlocks(file, 2, 1);
+                CheckLeaf(file.Root, null, 1, 1);
+
+                // posledný záznam: súbor sa skráti aj o voľný blok 0
+                DeleteFixed(file, r36, true, 1, 0);
+                CheckBlocks(file, 0, 0);
+                CheckLeaf(file.Root, null, BlockFile.NoBlock, 0);
+
+                DeleteFixed(file, r36, false, 0, 0);
+                Check(file.Insert(r36) && file.Find(r36) != null, "Po zmazaní všetkého sa nedá vkladať!");
+            }
+
+            Console.WriteLine("Test 11 (LectureDelete): OK");
+        }
+        finally
+        {
+            File.Delete(filePath);
+        }
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23)
+    // zlúčenie cez 10 úrovní naraz stojí rovnako ako cez jednu
+    public static void MultiLevelMerge()
+    {
+        Console.WriteLine("Spúšťam Test 12 pre MultiLevelMerge...");
+
+        FixedHashRecord[] records =
+        {
+            new FixedHashRecord(1, 0),
+            new FixedHashRecord(2, 1UL << 10),
+            new FixedHashRecord(3, 1UL << 9)
+        };
+
+        // index mazaného záznamu a očakávané prenosy
+        foreach (var (deleted, reads, writes) in new[] { (2, 1, 0), (1, 2, 1) })
+        {
+            string filePath = "test_multilevel.bin";
+            try
+            {
+                File.Delete(filePath);
+                using (DynamicHashFile<FixedHashRecord> file = new DynamicHashFile<FixedHashRecord>(filePath, blockingFactor: 2))
+                {
+                    foreach (FixedHashRecord record in records)
+                    {
+                        Check(file.Insert(record), "Záznam " + record.Key + " sa nevložil!");
+                    }
+
+                    int depth = 0;
+                    for (TrieNode node = file.Root; node is InternalNode internalNode; node = internalNode.Left)
+                    {
+                        depth++;
+                    }
+                    Check(depth == 10, "Hĺbka trie je " + depth + ", má byť 10");
+
+                    DeleteFixed(file, records[deleted], true, reads, writes);
+                    CheckBlocks(file, 1, 0);
+                    CheckLeaf(file.Root, null, 0, 2);
+                    for (int i = 0; i < records.Length; i++)
+                    {
+                        Check((file.Find(records[i]) == null) == (i == deleted), "Záznam " + records[i].Key + " po zlúčení nesedí!");
+                    }
+                }
+            }
+            finally
+            {
+                File.Delete(filePath);
+            }
+        }
+
+        Console.WriteLine("Test 12 (MultiLevelMerge): OK");
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23)
+    private static void DeleteFixed(DynamicHashFile<FixedHashRecord> file, FixedHashRecord key, bool exists, int expectedReads, int expectedWrites)
+    {
+        long count = file.Count;
+        long reads = file.Reads;
+        long writes = file.Writes;
+
+        FixedHashRecord? removed = file.Delete(key);
+
+        Check(exists ? removed != null && removed.Key == key.Key && removed.Hash == key.Hash : removed == null,
+            "Vymazanie " + key.Key + " vrátilo " + removed);
+        Check(file.Reads - reads == expectedReads && file.Writes - writes == expectedWrites,
+            "Vymazanie " + key.Key + " urobilo " + (file.Reads - reads) + " čítaní a " + (file.Writes - writes) +
+            " zápisov, má " + expectedReads + " a " + expectedWrites);
+        Check(file.Count == (exists ? count - 1 : count), "Po vymazaní " + key.Key + " je Count " + file.Count);
+        Check(file.Find(key) == null, "Vymazaný záznam " + key.Key + " sa stále nájde!");
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23)
+    private static void CheckBlocks(DynamicHashFile<FixedHashRecord> file, int blockCount, int freeCount)
+    {
+        Check(file.BlockCount == blockCount && file.FreeCount == freeCount && file.FileLength == (long)blockCount * file.BlockSize,
+            "Blokov " + file.BlockCount + ", voľných " + file.FreeCount + ", dĺžka " + file.FileLength +
+            ", očakáva sa blokov " + blockCount + ", voľných " + freeCount);
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23)
+    private static void CheckLeaf(TrieNode node, InternalNode? parent, int blockIndex, int count)
+    {
+        Check(node is ExternalNode, "Vrchol musí byť externý!");
+        ExternalNode leaf = (ExternalNode)node;
+        Check(leaf.Parent == parent, "List s blokom " + leaf.BlockIndex + " má zlého otca!");
+        Check(leaf.BlockIndex == blockIndex && leaf.RecordCount == count,
+            "List má blok " + leaf.BlockIndex + " a počet " + leaf.RecordCount +
+            ", očakáva sa blok " + blockIndex + " a počet " + count);
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-23)
+    private static void Check(bool condition, string message)
+    {
+        if (!condition)
+        {
+            throw new Exception(message);
+        }
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-15)
     private static bool Throws<TException>(Action action) where TException : Exception
     {
         try

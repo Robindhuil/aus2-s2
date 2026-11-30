@@ -1,6 +1,6 @@
 namespace Aus2.S2.Records;
 
-// Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-2)
+// Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2)
 // záznam pevnej veľkosti, ktorý vie uložiť hešovací súbor
 public interface IRecord<T> where T : class, IRecord<T>
 {

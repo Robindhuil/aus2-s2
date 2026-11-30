@@ -4,7 +4,7 @@ using Aus2.S2.Trie;
 
 namespace Aus2.S2.Tester;
 
-// Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-12)
+// Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12)
 public sealed class CheckFailedException(string message) : Exception(message);
 
 // generátor náhodných operácií nad hešovacím súborom, porovnáva ho s referenčným zoznamom
@@ -12,6 +12,11 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
 {
     private const int LastOpsCount = 20;
     private const int MaxKeyAttempts = 1000;
+    private const int PhaseCount = 10;
+
+    // váhy v percentách: vlož, vlož duplicitu, nájdi, nájdi neexistujúci, vymaž, vymaž neexistujúci, vymaž a znova vlož
+    private static readonly int[] GrowWeights = { 48, 8, 16, 6, 12, 4, 6 };
+    private static readonly int[] ShrinkWeights = { 12, 6, 16, 6, 48, 4, 8 };
 
     private readonly DynamicHashFile<T> _file;
     private readonly Func<Random, T> _newRecord;
@@ -25,7 +30,7 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
     private readonly byte[] _bytesB = new byte[T.Size];
     private int _op;
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-2, AI-12)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-12)
     public RandomTester(DynamicHashFile<T> file, Func<Random, T> newRecord, int seed)
     {
         _file = file;
@@ -34,34 +39,33 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
         _rnd = new Random(seed);
     }
 
-    public int ReferenceCount => _reference.Count;
+    public int MaxCount { get; private set; }
+    public int Deletes { get; private set; }
     public int RejectedCollisions { get; private set; }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-2, AI-12)
-    // náhodne strieda operácie a každých checkEvery operácií skontroluje celú štruktúru
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-12, AI-22, AI-23)
+    // strieda fázy rastu a zmenšovania, nakoniec zmaže všetko; každých checkEvery operácií skontroluje celú štruktúru
     public void Run(int operations, int checkEvery = 500)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(checkEvery, 1);
 
         try
         {
+            int phaseLength = Math.Max(1, operations / PhaseCount);
             for (_op = 0; _op < operations; _op++)
             {
-                int roll = _rnd.Next(100);
-                if (_reference.Count == 0 || roll < 50)
-                    InsertNew();
-                else if (roll < 65)
-                    InsertDuplicate();
-                else if (roll < 90)
-                    FindExisting();
-                else
-                    FindMissing();
-
-                Require(_file.Count == _reference.Count, $"Count je {_file.Count}, má byť {_reference.Count}");
-                if ((_op + 1) % checkEvery == 0)
-                    CheckAll();
+                RunRandomOperation(growing: _op / phaseLength % 2 == 0);
+                CheckAfterOperation(checkEvery);
             }
             CheckAll();
+
+            for (; _reference.Count > 0; _op++)
+            {
+                DeleteExisting();
+                CheckAfterOperation(checkEvery);
+            }
+            CheckAll();
+            CheckEmpty();
         }
         catch (CheckFailedException e)
         {
@@ -73,14 +77,57 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
         }
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-2, AI-12)
-    // nový záznam sa musí vložiť; pri f záznamoch s rovnakým hešom sa musí odmietnuť ako kolízia
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12, AI-23)
+    private void RunRandomOperation(bool growing)
+    {
+        if (_reference.Count == 0)
+        {
+            InsertNew();
+            return;
+        }
+
+        int[] weights = growing ? GrowWeights : ShrinkWeights;
+        int roll = _rnd.Next(100);
+        int operation = 0;
+        while (roll >= weights[operation])
+        {
+            roll -= weights[operation];
+            operation++;
+        }
+
+        switch (operation)
+        {
+            case 0: InsertNew(); break;
+            case 1: InsertDuplicate(); break;
+            case 2: FindExisting(); break;
+            case 3: FindMissing(); break;
+            case 4: DeleteExisting(); break;
+            case 5: DeleteMissing(); break;
+            case 6: InsertRecord(DeleteExisting()); break;
+        }
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12, AI-23)
+    private void CheckAfterOperation(int checkEvery)
+    {
+        MaxCount = Math.Max(MaxCount, _reference.Count);
+        Require(_file.Count == _reference.Count, $"Count je {_file.Count}, má byť {_reference.Count}");
+        if ((_op + 1) % checkEvery == 0)
+            CheckAll();
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-12, AI-23)
     private void InsertNew()
     {
         T? record = NewUnusedRecord();
-        if (record == null)
-            return;
+        if (record != null)
+            InsertRecord(record);
+    }
 
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-12, AI-23)
+    // nový záznam sa musí vložiť; pri f záznamoch s rovnakým hešom sa musí odmietnuť ako kolízia
+    private void InsertRecord(T record)
+    {
         ulong hash = record.GetHash();
         bool expectCollision = _byHash.TryGetValue(hash, out List<T>? sameHash)
                                && sameHash.Count >= _file.BlockingFactor;
@@ -88,6 +135,8 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
 
         long reads = _file.Reads;
         long writes = _file.Writes;
+        int blocks = _file.BlockCount;
+        bool hadFree = _file.FreeCount > 0;
         bool inserted;
         try
         {
@@ -109,6 +158,7 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
         long r = _file.Reads - reads;
         long w = _file.Writes - writes;
         Require((r == 0 && w == 1) || (r == 1 && (w == 1 || w == 2)), $"vloženie urobilo {r} čítaní a {w} zápisov");
+        Require(!hadFree || _file.BlockCount == blocks, "súbor sa zväčšil, hoci mal voľné bloky");
 
         _reference.Add(record);
         if (sameHash == null)
@@ -119,7 +169,7 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
         sameHash.Add(record);
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-2, AI-12)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-12)
     // existujúci kľúč sa nesmie vložiť druhýkrát
     private void InsertDuplicate()
     {
@@ -133,7 +183,7 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
         Require(_file.Writes == writes, "duplicita nesmie nič zapísať");
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-2, AI-12)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-12, AI-23)
     // vložený záznam sa musí nájsť so všetkými poľami
     private void FindExisting()
     {
@@ -144,12 +194,13 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
         long writes = _file.Writes;
         T? found = _file.Find(record);
         Require(found != null, "vložený záznam sa nenašiel");
+        Require(!ReferenceEquals(found, record), "hľadanie vrátilo svoj argument, nie záznam zo súboru");
         Require(SameData(found!, record), $"nájdený záznam {found} sa líši od {record}");
         Require(_file.Reads - reads == 1, "hľadanie existujúceho: má byť presne 1 čítanie");
         Require(_file.Writes == writes, "hľadanie nesmie nič zapísať");
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-2, AI-12)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-12)
     // neexistujúci kľúč sa nesmie nájsť
     private void FindMissing()
     {
@@ -165,7 +216,83 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
         Require(_file.Writes == writes, "hľadanie nesmie nič zapísať");
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-2, AI-12)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23)
+    // vložený záznam sa musí vymazať, vrátiť so všetkými poľami a potom sa už nesmie nájsť
+    private T DeleteExisting()
+    {
+        int index = _rnd.Next(_reference.Count);
+        T record = _reference[index];
+        Log($"Delete {record}");
+
+        T? removed = DeleteAndCheckTransfers(record, exists: true);
+        Require(removed != null, "vložený záznam sa nevymazal");
+        Require(!ReferenceEquals(removed, record), "mazanie vrátilo svoj argument, nie záznam zo súboru");
+        Require(SameData(removed!, record), $"vymazaný záznam {removed} sa líši od {record}");
+        Require(_file.Find(record) == null, "vymazaný záznam sa stále nájde");
+
+        _reference[index] = _reference[^1];
+        _reference.RemoveAt(_reference.Count - 1);
+
+        ulong hash = record.GetHash();
+        List<T> sameHash = _byHash[hash];
+        sameHash.Remove(record);
+        if (sameHash.Count == 0)
+            _byHash.Remove(hash);
+
+        Deletes++;
+        return record;
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23)
+    // mazanie neexistujúceho kľúča nesmie nič zmeniť
+    private void DeleteMissing()
+    {
+        T? record = NewUnusedRecord();
+        if (record == null)
+            return;
+        Log($"Delete neexistujúci {record}");
+
+        Require(DeleteAndCheckTransfers(record, exists: false) == null, "vymazal sa neexistujúci záznam");
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23)
+    private T? DeleteAndCheckTransfers(T record, bool exists)
+    {
+        var (expectedReads, expectedWrites) = ExpectedDeleteTransfers(record, exists);
+        long reads = _file.Reads;
+        long writes = _file.Writes;
+
+        T? removed = _file.Delete(record);
+
+        long r = _file.Reads - reads;
+        long w = _file.Writes - writes;
+        Require(r == expectedReads && w == expectedWrites,
+            $"mazanie urobilo {r} čítaní a {w} zápisov, má {expectedReads} a {expectedWrites}");
+        return removed;
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23)
+    // presný počet prenosov mazania, závisí len od listu a jeho brata pred mazaním
+    private (int Reads, int Writes) ExpectedDeleteTransfers(T record, bool exists)
+    {
+        ulong hash = record.GetHash();
+        TrieNode node = _file.Root;
+        for (int depth = 0; node is InternalNode internalNode; depth++)
+            node = DynamicHashFile<T>.GetBit(hash, depth) == 0 ? internalNode.Left : internalNode.Right;
+
+        ExternalNode leaf = (ExternalNode)node;
+        if (leaf.RecordCount == 0)
+            return (0, 0);
+        if (!exists || leaf.RecordCount == 1)
+            return (1, 0);
+
+        TrieNode? sibling = leaf.Parent?.Left == leaf ? leaf.Parent.Right : leaf.Parent?.Left;
+        bool merges = sibling is ExternalNode { RecordCount: > 0 } other
+                      && leaf.RecordCount - 1 + other.RecordCount <= _file.BlockingFactor;
+        return merges ? (2, 1) : (1, 1);
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-12, AI-22, AI-23)
     // úplná kontrola trie, blokov a veľkosti súboru, zásobník namiesto rekurzie
     private void CheckAll()
     {
@@ -186,6 +313,11 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
                 Require(internalNode.Left != null && internalNode.Right != null, "internému vrcholu chýba syn");
                 Require(internalNode.Left!.Parent == internalNode, "ľavý syn má zlého otca");
                 Require(internalNode.Right!.Parent == internalNode, "pravý syn má zlého otca");
+                if (internalNode.Left is ExternalNode left && internalNode.Right is ExternalNode right)
+                {
+                    Require(left.RecordCount + right.RecordCount > _file.BlockingFactor,
+                        $"externí bratia majú spolu {left.RecordCount + right.RecordCount} záznamov a nie sú zlúčení");
+                }
                 stack.Push((internalNode.Left, depth + 1, path));
                 stack.Push((internalNode.Right, depth + 1, path | (1UL << depth)));
             }
@@ -197,11 +329,36 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
 
         Require(seenRecords.Count == _reference.Count, $"v súbore je {seenRecords.Count} záznamov, má byť {_reference.Count}");
         Require(_file.Count == _reference.Count, $"Count je {_file.Count}, má byť {_reference.Count}");
-        Require(usedBlocks.Count == _file.BlockCount, $"použitých blokov {usedBlocks.Count}, v súbore {_file.BlockCount}");
         Require(_file.FileLength == (long)_file.BlockCount * _file.BlockSize, $"dĺžka súboru {_file.FileLength} nesedí");
+        CheckFreeBlocks(usedBlocks);
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-12)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23)
+    // každý blok je buď použitý, alebo voľný, a posledný blok súboru nie je voľný
+    private void CheckFreeBlocks(HashSet<int> usedBlocks)
+    {
+        Require(usedBlocks.Count + _file.FreeCount == _file.BlockCount,
+            $"použitých {usedBlocks.Count}, voľných {_file.FreeCount}, v súbore {_file.BlockCount} blokov");
+
+        for (int index = 0; index < _file.BlockCount; index++)
+        {
+            Require(usedBlocks.Contains(index) != _file.IsFree(index),
+                $"blok {index} je " + (_file.IsFree(index) ? "použitý aj voľný" : "nepoužitý a nie je voľný"));
+        }
+
+        Require(_file.BlockCount == 0 || !_file.IsFree(_file.BlockCount - 1), "posledný blok súboru je voľný");
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23)
+    private void CheckEmpty()
+    {
+        Require(_file.Root is ExternalNode { RecordCount: 0, BlockIndex: BlockFile.NoBlock, Parent: null },
+            "koreň prázdneho súboru nie je list bez bloku");
+        Require(_file.Count == 0 && _file.BlockCount == 0 && _file.FreeCount == 0 && _file.FileLength == 0,
+            $"prázdny súbor má Count {_file.Count}, {_file.BlockCount} blokov, {_file.FreeCount} voľných, dĺžku {_file.FileLength}");
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12)
     private void CheckExternal(ExternalNode node, int depth, ulong path, HashSet<int> usedBlocks, HashSet<object> seenRecords)
     {
         if (node.RecordCount == 0)
@@ -234,7 +391,7 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
         }
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-12)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12)
     private T? NewUnusedRecord()
     {
         for (int attempt = 0; attempt < MaxKeyAttempts; attempt++)
@@ -246,7 +403,7 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
         return null;
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-12)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12)
     private T? FindInReference(T key)
     {
         if (!_byHash.TryGetValue(key.GetHash(), out List<T>? sameHash))
@@ -260,7 +417,7 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
         return null;
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-12)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12)
     // zhoda všetkých polí: porovnáva bajty záznamu, funguje pre ľubovoľný typ
     private bool SameData(T a, T b)
     {
@@ -269,7 +426,7 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
         return _bytesA.AsSpan().SequenceEqual(_bytesB);
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-12)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12)
     private void Log(string operation)
     {
         _lastOps.Enqueue($"#{_op} {operation}");
@@ -277,11 +434,11 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
             _lastOps.Dequeue();
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-12)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12)
     private string Describe(string message) =>
         $"seed {_seed}, operácia #{_op}: {message}\nPosledné operácie:\n  " + string.Join("\n  ", _lastOps);
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-12)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12)
     private static void Require(bool condition, string message)
     {
         if (!condition)

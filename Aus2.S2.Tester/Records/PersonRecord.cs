@@ -2,7 +2,7 @@ using Aus2.S2.Records;
 
 namespace Aus2.S2.Tester.Records;
 
-// Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-2, AI-15)
+// Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-15)
 // testovací záznam s reťazcovým kľúčom a reťazcami pevnej maximálnej dĺžky
 // v bajtoch: [dĺžka Id 1 B][Id 10 znakov][dĺžka Name 1 B][Name 20 znakov][Age 4 B]
 public sealed class PersonRecord(string id, string name, int age) : IRecord<PersonRecord>
@@ -20,10 +20,10 @@ public sealed class PersonRecord(string id, string name, int age) : IRecord<Pers
     public string Name { get; } = CheckText(name, MaxNameLength, nameof(name));
     public int Age { get; } = age;
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-2, AI-15)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-15)
     public static int Size => AgeOffset + sizeof(int);
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-2, AI-15)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-15)
     // FNV-1a 64-bit nad bajtmi kľúča; na rozdiel od string.GetHashCode() je rovnaký aj po reštarte
     public ulong GetHash()
     {
@@ -39,10 +39,10 @@ public sealed class PersonRecord(string id, string name, int age) : IRecord<Pers
         }
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-2, AI-15)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-15)
     public bool HasSameKey(PersonRecord other) => string.Equals(Id, other.Id, StringComparison.Ordinal);
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-2, AI-15)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-15)
     public void WriteTo(Span<byte> destination)
     {
         WriteText(destination.Slice(0, NameOffset), Id);
@@ -50,7 +50,7 @@ public sealed class PersonRecord(string id, string name, int age) : IRecord<Pers
         BitConverter.TryWriteBytes(destination.Slice(AgeOffset), Age);
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-2, AI-15)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-15)
     public static PersonRecord ReadFrom(ReadOnlySpan<byte> source)
     {
         string id = ReadText(source.Slice(0, NameOffset), MaxIdLength);
@@ -59,10 +59,10 @@ public sealed class PersonRecord(string id, string name, int age) : IRecord<Pers
         return new PersonRecord(id, name, age);
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-13)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-13)
     public override string ToString() => $"PersonRecord: Id={Id}, Name={Name}, Age={Age}";
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-15)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-15)
     private static string CheckText(string text, int maxLength, string paramName)
     {
         ArgumentNullException.ThrowIfNull(text, paramName);
@@ -73,7 +73,7 @@ public sealed class PersonRecord(string id, string name, int age) : IRecord<Pers
         return text;
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-15)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-15)
     // dĺžka, znaky a vynulovaný zvyšok poľa
     private static void WriteText(Span<byte> field, string text)
     {
@@ -85,7 +85,7 @@ public sealed class PersonRecord(string id, string name, int age) : IRecord<Pers
         field.Slice(1 + text.Length * CharSize).Clear();
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-15)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-15)
     private static string ReadText(ReadOnlySpan<byte> field, int maxLength)
     {
         int length = field[0];

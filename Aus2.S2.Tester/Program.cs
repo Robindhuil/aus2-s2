@@ -1,7 +1,7 @@
 using System;
 using Aus2.S2.Tester;
 
-// Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-2, AI-13)
+// Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-13)
 // slovenské znaky a symboly výpisu sa musia zobraziť správne aj vo Windows konzole
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 Console.WriteLine("=== Aus2.S2 Tester ===");
@@ -66,7 +66,7 @@ catch (Exception ex)
     Environment.ExitCode = 1;
 }
 
-// Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-15)
+// Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-15)
 try
 {
     FixedTests.Collision();
@@ -77,7 +77,7 @@ catch (Exception ex)
     Environment.ExitCode = 1;
 }
 
-// Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-15)
+// Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-15)
 try
 {
     FixedTests.TestPersonRecord();
@@ -88,10 +88,57 @@ catch (Exception ex)
     Environment.ExitCode = 1;
 }
 
-// Kód vytvorený s pomocou AI, zdokumentované v kapitole 6.2 (AI-12)
+// Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-23)
 try
 {
-    RandomScenarios.RunAll();
+    FixedTests.TestBlockRemove();
+}
+catch (Exception ex)
+{
+    Console.WriteLine("Nastala chyba v Test 9: " + ex.Message);
+    Environment.ExitCode = 1;
+}
+
+// Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-23)
+try
+{
+    FixedTests.TestFreeBlocks();
+}
+catch (Exception ex)
+{
+    Console.WriteLine("Nastala chyba v Test 10: " + ex.Message);
+    Environment.ExitCode = 1;
+}
+
+// Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-23)
+try
+{
+    FixedTests.LectureDelete();
+}
+catch (Exception ex)
+{
+    Console.WriteLine("Nastala chyba v Test 11: " + ex.Message);
+    Environment.ExitCode = 1;
+}
+
+// Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-23)
+try
+{
+    FixedTests.MultiLevelMerge();
+}
+catch (Exception ex)
+{
+    Console.WriteLine("Nastala chyba v Test 12: " + ex.Message);
+    Environment.ExitCode = 1;
+}
+
+// Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12, AI-23)
+// nepovinné argumenty: počet operácií na scenár a seed
+try
+{
+    int operations = args.Length > 0 ? int.Parse(args[0]) : RandomScenarios.DefaultOperations;
+    int seed = args.Length > 1 ? int.Parse(args[1]) : RandomScenarios.DefaultSeed;
+    RandomScenarios.RunAll(operations, seed);
     RandomScenarios.ShowDump();
 }
 catch (Exception ex)
