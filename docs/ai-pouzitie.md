@@ -1511,3 +1511,86 @@ sedí s referenciou v pamäti aj s počtom prístupov. Riešenie sa preloží be
 **Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
 
 **Využitie:** fasáda `PoiDatabase` je hotová; ďalej nasleduje `PoiCsv` a `PoiGenerator`.
+
+---
+
+## AI-58. Postup pri CSV a generátore
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Ideme na krok 4
+
+**Získané informácie:**
+
+- úprava `PoiDatabase.Import`, aby prijímal jednotlivé polia namiesto hotového `PoiRecord`: kontrola vstupu tak
+  prebehne skôr, ako konštruktor záznamu vyhodí výnimku s anglickým dodatkom, a ostane na jednom mieste
+- `PoiCsv.Save`: hlavička, riadok na bod cez `GetAll`, súradnice cez `Coordinates.Format`, dátumy
+  `yyyy-MM-dd HH:mm:ss`, zápis do dočasného súboru a premenovanie (ako v S1), potom `MarkSaved`
+- `PoiCsv.Load`: len do prázdnej databázy, čítanie po riadkoch (malá RAM), iná hlavička odmietne celý súbor, chybný
+  riadok sa preskočí a do zoznamu chýb ide číslo riadku a slovenský dôvod, prázdne riadky sa preskočia
+- `PoiGenerator.Generate`: zadaný počet bodov cez `Add` na mriežke 0,00001 v ohraničení SR z S1, krátke názvy
+  a opisy do 10 a 12 znakov, asi 10 % bodov na polohu, kde je zatiaľ jeden bod, opakovanie pri náhodnej plnej polohe,
+  seed pre opakovateľný beh
+- návrh testov: uloženie a načítanie vráti rovnaké body, chybné riadky CSV, generátor bez tretieho bodu na polohe
+- kód nevznikol, úpravu robí študent
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** podľa postupu študent napíše `PoiCsv` a `PoiGenerator`.
+
+---
+
+## AI-59. Kontrola CSV a generátora
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Hotovo, skontroluj
+
+**Získané informácie:**
+
+- úprava `Import` na jednotlivé polia je správna; riešenie sa preloží bez chýb a varovaní
+- overovací program mimo repozitára: uloženie a načítanie vráti rovnaké body vrátane diakritiky a `NextId`, chybné
+  riadky (počet polí, id, šírka „48,1“, dátum, dlhý názov, duplicitné id, tretí bod na polohe) sa nahlásia so
+  slovenskou správou a dobré riadky sa načítajú, zlá hlavička odmietne celý súbor, žiadna poloha nemá viac ako 2 body
+- `PoiGenerator` nevyradí polohu zo zoznamu po vložení druhého bodu a pri odmietnutí neskúša znova: `Generate(2000)`
+  vložil len 1 976 bodov
+- `Save` ani `Load` nevolajú `MarkSaved`, po uložení aj po načítaní ostane `HasUnsavedChanges = true`
+- číslo riadku v chybách je o 1 menšie ako riadok v súbore (hlavička sa nepočíta)
+- chýbajú popisy a komentáre o použití AI v `PoiCsv` a `PoiGenerator`, pri `Import` chýba odkaz na AI-58
+- kontrola čítaním a overovacím programom, kód projektu AI nezmenila
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** podklad pre opravu CSV a generátora.
+
+---
+
+## AI-60. Oprava CSV a generátora
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Oprav to ty
+
+**Získaný kód (úpravy od AI):**
+
+- `PoiGenerator.Generate`: cyklus beží, kým sa nevloží presne `count` bodov; poloha s druhým bodom sa vyradí zo
+  zoznamu výmenou s posledným prvkom; pri plnej náhodnej polohe sa skúsi iná
+- `PoiCsv.Save` a `PoiCsv.Load` volajú na konci `MarkSaved`
+- `PoiCsv.Load`: číslo riadku v chybe zodpovedá riadku v súbore (hlavička je riadok 1)
+- popisy a komentáre o použití AI v `PoiCsv` a `PoiGenerator`, odkaz na AI-58 a popis pri `PoiDatabase.Import`
+
+**Overenie:** overovací program mimo repozitára (11 kontrol, všetky prešli): `Generate` vloží presne 1, 10 aj
+2 000 bodov, 184 polôh má 2 body a žiadna viac; rovnaký seed dá rovnaké body aj pri iných blokovacích faktoroch;
+po uložení aj načítaní nie sú neuložené zmeny a po ďalšej zmene sú; uloženie a načítanie 2 011 bodov vráti rovnaké
+body aj `NextId`, dočasný súbor po uložení nezostane; chyby v ukážkovom súbore sú hlásené na riadkoch 3, 4, 5, 6, 7,
+8 a 10, teda na skutočných riadkoch súboru. Riešenie sa preloží bez varovaní.
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** CSV a generátor sú hotové; ďalej nasleduje GUI.

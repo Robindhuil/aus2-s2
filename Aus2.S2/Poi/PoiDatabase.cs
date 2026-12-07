@@ -145,24 +145,27 @@ public sealed class PoiDatabase : IDisposable
         return deleted;
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55, AI-57)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55, AI-57, AI-58)
     // bod z CSV s pôvodným id a dátumami; null = vložený, inak dôvod odmietnutia pre zoznam chýb
+    // polia sa kontrolujú pred vytvorením záznamu, aby chyba mala slovenskú správu bez dodatku o parametri
     // najprv I (odhalí duplicitné id), potom P (limit 2 bodov na polohe); pri odmietnutí v P sa zápis do I vráti
-    public string? Import(PoiRecord record)
+    public string? Import(int id, string name, string description, double lat, double lon, DateTime createdAt, DateTime updatedAt)
     {
         try
         {
-            CheckTexts(record.Name, record.Description);
-            CheckPosition(record.Lat, record.Lon);
+            CheckTexts(name, description);
+            CheckPosition(lat, lon);
         }
         catch (ArgumentException e)
         {
             return e.Message;
         }
-        if (record.Id < 1)
+        if (id < 1)
         {
             return "Id musí byť kladné.";
         }
+
+        PoiRecord record = new PoiRecord(id, name, description, lat, lon, createdAt, updatedAt);
 
         if (!_byId.Insert(new PoiIdRecord(record.Id, record.Lat, record.Lon)))
         {
