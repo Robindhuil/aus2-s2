@@ -20,11 +20,17 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
     private readonly byte[] _buffer;
     private TrieNode _root;
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2)
-    public DynamicHashFile(string path, int blockingFactor)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-50, AI-52)
+    // maxSameHash: najviac k záznamov s rovnakým celým hešom, 1 ≤ k ≤ f; null = bez limitu, kolízia skončí výnimkou
+    public DynamicHashFile(string path, int blockingFactor, int? maxSameHash = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(blockingFactor, 1);
+        if (maxSameHash != null && (maxSameHash < 1 || maxSameHash > blockingFactor))
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxSameHash), "Limit rovnakých hešov musí byť od 1 po f = " + blockingFactor);
+        }
         BlockingFactor = blockingFactor;
+        MaxSameHash = maxSameHash;
         int blockSize = Block<T>.SizeInBytes(blockingFactor);
         _file = new BlockFile(path, blockSize);
         _buffer = new byte[blockSize];
@@ -32,6 +38,7 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
     }
 
     public int BlockingFactor { get; }
+    public int? MaxSameHash { get; }
     public long Count { get; private set; }
     public long Reads => _file.Reads;
     public long Writes => _file.Writes;
@@ -41,7 +48,8 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
     public long FileLength => _file.Length;
     public TrieNode Root => _root;
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-9, AI-10, AI-13, AI-37)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-9, AI-10, AI-13, AI-37, AI-50, AI-52)
+    // false: kľúč už v súbore je, alebo je naplnený limit MaxSameHash
     public bool Insert(T record)
     {
         var (node, depth) = FindExternal(record);
@@ -63,6 +71,23 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         if (block.FindByKey(record) != null)
         {
             return false;
+        }
+
+        // záznamy s rovnakým celým hešom majú rovnakú cestu v trie, sú teda všetky v tomto bloku
+        if (MaxSameHash != null)
+        {
+            int sameCount = 0;
+            for (int i = 0; i < block.ValidCount; i++)
+            {
+                if (SameHash(block.GetRecord(i), record))
+                {
+                    sameCount++;
+                }
+            }
+            if (sameCount >= MaxSameHash)
+            {
+                return false;
+            }
         }
 
         if (node.RecordCount < BlockingFactor)
@@ -90,6 +115,70 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
 
         Block<T> block = ReadBlock(node.BlockIndex);
         return block.FindByKey(key);
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-50, AI-52)
+    // všetky záznamy s rovnakým celým hešom ako vzor; sú v jednom liste, preto najviac 1 čítanie
+    public List<T> FindAll(T probe)
+    {
+        List<T> result = new List<T>();
+        var (node, _) = FindExternal(probe);
+        if (node.RecordCount == 0)
+        {
+            return result;
+        }
+
+        Block<T> block = ReadBlock(node.BlockIndex);
+        for (int i = 0; i < block.ValidCount; i++)
+        {
+            // v bloku sú aj záznamy s iným hešom, ktoré majú len rovnaký prefix
+            if (SameHash(block.GetRecord(i), probe))
+            {
+                result.Add(block.GetRecord(i));
+            }
+        }
+        return result;
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-50, AI-52)
+    // nahradí záznam s rovnakým kľúčom; volajúci nesmie meniť polia, z ktorých sa počíta heš
+    // nenájdený: 0 alebo 1 čítanie, 0 zápisov; nájdený: 1 čítanie, 1 zápis
+    public bool Update(T record)
+    {
+        var (node, _) = FindExternal(record);
+        if (node.RecordCount == 0)
+        {
+            return false;
+        }
+
+        Block<T> block = ReadBlock(node.BlockIndex);
+        if (!block.Replace(record))
+        {
+            return false;
+        }
+
+        WriteBlock(node.BlockIndex, block);
+        return true;
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-50, AI-52)
+    // všetky záznamy po blokoch v poradí v súbore, 1 čítanie na obsadený blok; počas prechodu sa súbor nesmie meniť
+    public IEnumerable<T> GetAll()
+    {
+        for (int index = 0; index < BlockCount; index++)
+        {
+            // vo voľnom bloku sú na disku zvyšky vymazaných záznamov
+            if (IsFree(index))
+            {
+                continue;
+            }
+
+            Block<T> block = ReadBlock(index);
+            for (int i = 0; i < block.ValidCount; i++)
+            {
+                yield return block.GetRecord(i);
+            }
+        }
     }
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-16, AI-17, AI-23, AI-37)

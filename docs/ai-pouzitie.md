@@ -1055,3 +1055,459 @@ repozitára bolo porovnanie v `SameHash` zámerne obmedzené na 64 bitov a test 
 **Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
 
 **Využitie:** dokončenie opravy limitu 64 bitov po pripomienke z kontroly.
+
+---
+
+## AI-42. Poradie prác na časti POI
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Ideme ďalej na POI časť podľa roadmapy. podme odzaciatku odporucas robit najprv GUI alebo pracovat na logike?
+
+**Získané informácie:**
+
+- odporúčanie začať logikou a GUI robiť nakoniec ako tenkú vrstvu nad fasádou; výnimkou je návrh rozhrania
+  fasády, ktorý má byť prvý, lebo z neho vychádzajú testy aj GUI
+- zdôvodnenie: zadanie vyžaduje dôsledné oddelenie jadra od GUI, logika sa dá overiť testerom bez GUI, hodnotí sa
+  najmä návrh štruktúr a správnosť operácií, tabuľka počtu prístupov potrebuje hotovú logiku a GUI z S1 sa dá z veľkej
+  časti prevziať
+- navrhnuté poradie: návrh záznamov a fasády, rozšírenie jadra, záznamy POI, fasáda s operáciami 1 až 5, generátor
+  a CSV, uloženie indexu, GUI
+- kód nevznikol
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** poradie prác na časti POI.
+
+---
+
+## AI-43. Návrh záznamov POI
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Áno, návrh
+
+**Získané informácie:**
+
+- dva hešovacie súbory: P podľa polohy s celými záznamami `PoiRecord` (74 B) a I podľa ID so záznamami
+  `PoiIdRecord` (id a poloha, 12 B)
+- súradnice ako `int` v stotisícinách stupňa namiesto `double`: presne 5 desatinných miest zo zadania, presná zhoda
+  pre kľúč, polovičná veľkosť; dátumy ako `long` (ticks) zaokrúhlené na sekundy, aby CSV nemenilo hodnoty;
+  texty s dĺžkou a znakmi UTF-16 ako v `PersonRecord`; id typu `int` z počítadla, ktoré sa nikdy nepoužije znova
+- heš v P: poloha zbalená do 64 bitov a premiešaná bijektívnou funkciou, takže sa zhodujú len body na tej istej polohe;
+  z toho podmienka f ≥ 2 pre súbor P; heš v I: priamo bity id, pri postupných id dáva vyvážený trie
+- `PoiRecord` slúži aj ako doménový objekt pre GUI, oddelená trieda `Poi` nie je potrebná
+- otvorené otázky na neskôr: oddeľovač `;` v textoch pre CSV, predvolené blokovacie faktory
+- kód nevznikol
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** podklad pre návrh fasády a rozšírenia jadra.
+
+---
+
+## AI-44. Súradnice: `double` alebo `int`
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> double by nebol lepsi?
+
+**Získané informácie:**
+
+- spresnenie z AI-43: ten istý text sa vždy prevedie na ten istý `double`; riziko vzniká pri vypočítaných hodnotách
+  (generátor, aritmetika) a pri `-0.0`, ktoré sa rovná `0.0`, ale má iné bity
+- `double` je prirodzený typ, zodpovedá zadaniu aj S1 a nevyžaduje prevod pri vstupe a výstupe; cenou je
+  zaokrúhlenie na 5 desatinných miest a náhrada `-0.0` na jednom mieste (konštruktor `PoiRecord`), 8 B navyše
+  v každom zázname a heš polohy so 128 bitmi, aby ostal bijektívny
+- `int` je presný sám od seba a menší, cenou je prevod pri vstupe a výstupe a vysvetlenie pri obhajobe
+- záver: technicky je bezpečnejší `int`, `double` je správna voľba, ak sa normalizuje v konštruktore
+- kód nevznikol
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** podklad pre rozhodnutie o type súradníc.
+
+---
+
+## AI-45. Presnosť súradníc podľa odpovede na fóre
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> je tu otazka z forum:
+> Dobrý deň, v zadaní sa píše, že výpis POI bodov je na 5 desatinných miest. Je to OK, pokiaľ sú záznamy aj ukladané s presnosťou na 5 desatinných miest? (používateľ zadá 48.123456789, uloží sa 48.12345 a ďalej sa pracuje s touto hodnotou naprieč celým systémom)
+>
+> a odpoved bola "Ano. Presne tak. Presnosť je vždy 5 miest." cize tymto je to jasne ako postupujeme dalej
+
+**Získané informácie:**
+
+- príklad z fóra hodnotu orezáva (48.123456789 na 48.12345), nezaokrúhľuje (to by dalo 48.12346); navrhnuté je
+  postupovať presne podľa schváleného príkladu, záporné hodnoty orezávať smerom k nule
+- orezanie v `double` je nespoľahlivé (`x * 100000` môže dať 4812344,999…), preto sa vstup z formulára aj z CSV
+  prevedie cez `decimal`, oreže sa v `decimal` a až potom sa uloží ako `double`
+- konštruktor `PoiRecord` hodnotu len zarovná na mriežku 0,00001 (`Math.Round(x * 100000) / 100000`) a nahradí `-0.0`;
+  operácia je idempotentná, takže hodnota prečítaná z disku sa nezmení; generátor tvorí priamo hodnoty na mriežke
+- pracovný predpoklad: súradnice ako `double`, záznam P má 82 B, záznam I 20 B, heš polohy 128 bitov
+- kód nevznikol
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** pravidlo presnosti súradníc pre celý systém.
+
+---
+
+## AI-46. Návrh fasády `PoiDatabase` a rozšírení jadra
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Áno, orežať
+
+**Získané informácie:**
+
+- rozhodnutie: súradnice ako `double` orezané na 5 desatinných miest
+- moduly v knižnici `Aus2.S2` (priečinok `Poi`): `PoiRecord`, `PoiIdRecord`, `Coordinates` (prevod textu na
+  orezanú súradnicu a formát výpisu), `PoiDatabase` (operácie 1 až 5, výpis, počítadlá), `PoiCsv`, `PoiGenerator`;
+  GUI v samostatnom projekte volá len tieto triedy
+- metódy fasády a kroky každej operácie v súboroch P a I, poradie zápisov a vrátenie vloženia do P, ak zlyhá I
+- rozšírenia `DynamicHashFile`: `MaxSameHash` (najviac k záznamov s rovnakým hešom, pre P k = 2, podmienka
+  f ≥ k), `FindAll` (všetky záznamy s rovnakým hešom ako vzor), `Update` (náhrada záznamu s rovnakým kľúčom),
+  `GetAll` (sekvenčný prechod obsadenými blokmi pre CSV)
+- počty prístupov operácií 1 až 5 pri navrhnutých rozšíreniach
+- návrh zakázať `;` a koniec riadku v názve a opise namiesto escapovania v CSV
+- kód nevznikol
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** návrh rozhrania medzi jadrom, logikou POI a GUI.
+
+---
+
+## AI-47. Uloženie indexu pri reštarte programu
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Áno, sedí
+
+**Získané informácie:**
+
+- návrh fasády a rozšírení jadra z AI-46 je schválený
+- tri možnosti pre reštart programu: bez uloženia indexu (dáta prežijú len cez CSV), uloženie indexu do textového
+  súboru pri zatvorení a načítanie pri otvorení, obnovenie trie z blokov; posledná je zamietnutá, lebo z blokov sa
+  nedá zistiť hĺbka listu ani prázdne listy
+- odporúčaná je druhá možnosť s minimom údajov: blokovací faktor a trie v preorder (interný vrchol, list s indexom
+  bloku a počtom záznamov); počet záznamov, počet blokov a voľné bloky sa dajú odvodiť, takže sa neukladajú; súbor
+  POI navyše uloží `nextId`
+- textový formát sa dá v GUI zobraziť priamo ako ďalší súbor databázy; zápis aj čítanie trie bez rekurzie (zásobník)
+- kód nevznikol
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** podklad pre rozhodnutie o uložení indexu.
+
+---
+
+## AI-48. Uloženie dát len cez CSV
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> len cez csv by mi davalo vacsi zmysel ci?
+
+**Získané informácie:**
+
+- uloženie len cez CSV je obhájiteľné: zadanie S2 určuje CSV ako spôsob uloženia a načítania dát a všeobecné
+  požiadavky hovoria o uložení stavu do textového súboru vo formáte, ktorý stanoví vyučujúci
+- výhody: menej kódu, žiadny ďalší súbor na výpis, nič navyše na vysvetľovanie
+- podmienky: pri zatvorení programu sa ponúkne uloženie do CSV, ak sú neuložené zmeny (ako v S1), program začína
+  novou databázou alebo načítaním CSV a dokumentácia jednou vetou vysvetlí, prečo sa trie neukladá
+- uloženie indexu sa dá doplniť neskôr bez zmeny ostatného návrhu, ak by ho cvičiaci požadoval
+- kód nevznikol
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** podklad pre rozhodnutie o uložení dát.
+
+---
+
+## AI-49. Spísanie návrhu aplikácie POI Manager
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Áno, spíš
+
+**Získaný výstup:**
+
+- dokument `docs/S2-navrh-poi.md` so súhrnom rozhodnutí z AI-30 až AI-48: zmena hešu bez limitu 64 bitov a jej
+  zdôvodnenie, dva hešovacie súbory a zamietnuté alternatívy, polia a heše záznamov, pravidlo orezania súradníc,
+  rozšírenia `DynamicHashFile`, moduly, fasáda `PoiDatabase`, počty prístupov operácií 1 až 5, CSV a generátor,
+  uloženie dát len cez CSV, GUI, poradie implementácie a otvorené otázky
+- spresnenie hešu polohy: bity 0 až 63 sú `mix64(latBits ^ mix64(lonBits))`, bity 64 až 127 sú `mix64(lonBits)`;
+  zobrazenie je bijektívne a prvých 64 bitov závisí od oboch súradníc
+- blokovacie faktory pre blok približne 4 KB: P f = 49, I f = 204
+- kód nevznikol
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** podklad pre implementáciu časti POI a pre kapitolu o údajových štruktúrach v dokumentácii práce.
+
+---
+
+## AI-50. Postup pri rozšíreniach jadra
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Návrh sedí, krok 1
+
+**Získané informácie:**
+
+- poradie a tvar štyroch rozšírení `DynamicHashFile`: `FindAll`, `Update` s novou metódou `Block.Replace`, `GetAll`
+  ako postupný prechod (`yield return`) a `MaxSameHash` v konštruktore a v `Insert`
+- prečo stačí jeden list: záznamy s rovnakým celým hešom majú v trie rovnakú cestu, preto `FindAll` aj kontrola
+  `MaxSameHash` vidia všetky v jednom bloku, ktorý sa aj tak číta
+- `MaxSameHash` ako `int?`: `null` zachová doterajšie správanie (kolízia výnimkou), hodnota k musí spĺňať 1 ≤ k ≤ f
+- počty prístupov každého rozšírenia a návrh pevných testov
+- kód nevznikol, úpravu robí študent
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** podľa postupu študent doplní rozšírenia jadra.
+
+---
+
+## AI-51. Kontrola rozšírení jadra
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Hotovo, skontroluj
+
+**Získané informácie:**
+
+- riešenie sa preloží v Release bez chýb a varovaní; testy sa nespúšťali, lebo doterajšie testy nové metódy
+  nepoužívajú a kontrola našla chyby
+- `Insert`: podmienka `sameCount > MaxSameHash` pustí o jeden záznam viac (pri k = 2 vloží tretí bod na polohu
+  a pri k = f potom štiepenie skončí výnimkou „Kolízia“); správne je `>=`
+- konštruktor nekontroluje dolnú hranicu k ≥ 1
+- `FindAll` vracia všetky záznamy bloku bez porovnania `SameHash`, operácia 1 by vrátila aj body na iných polohách
+- `Update` zapíše blok aj vtedy, keď záznam nenašiel (zápis navyše oproti návrhu)
+- `GetAll` nepreskakuje voľné bloky; vo voľnom bloku ostávajú na disku staré záznamy, takže do CSV by sa dostali
+  vymazané body
+- nové metódy nemajú popis ani komentár o použití AI, pri konštruktore a `Insert` chýba odkaz na AI-50
+- kontrola čítaním a prekladom, kód projektu AI nezmenila
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** študent opraví chyby v rozšíreniach jadra.
+
+---
+
+## AI-52. Oprava rozšírení jadra a postup pri záznamoch POI
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> oprav chyby a pojdeme na krok 2
+
+**Získaný kód (úpravy od AI):**
+
+- `Insert`: podmienka limitu `sameCount >= MaxSameHash`, komentár, prečo stačí jeden blok
+- konštruktor: kontrola 1 ≤ k ≤ f so slovenskou správou
+- `FindAll`: do výsledku idú len záznamy so `SameHash` voči vzoru
+- `Update`: blok sa zapíše len po úspešnom `Replace`
+- `GetAll`: voľné bloky sa preskočia
+- popisy a komentáre o použití AI pri `FindAll`, `Update`, `GetAll`, `Block.Replace`, konštruktore a `Insert`
+
+**Overenie:** samostatný overovací program mimo repozitára (15 kontrol, všetky prešli): limit k = 2 odmietne tretí
+záznam s rovnakým hešom za 1 čítanie a 0 zápisov, `FindAll` vráti 2 záznamy za 1 čítanie a pre iný heš v tom istom
+liste 0 záznamov, neplatné k vyhodí výnimku, `Update` stojí 0/0, 1/1 a 1/0 prenosov podľa situácie, `GetAll` po
+mazaní so 6 voľnými blokmi vráti presne 34 platných záznamov za 34 čítaní. Riešenie sa preloží v Debug aj Release
+bez varovaní a celý tester (13 pevných testov, krátke behy, 30 scenárov) prešiel.
+
+**Získané informácie (krok 2):**
+
+- `Coordinates`: `Parse` prečíta text ako `decimal`, oreže na 5 miest a vráti `k / 100000.0` (správne zaokrúhlené
+  delenie celého čísla, bez `-0.0`); `Normalize` zarovná na mriežku a `-0.0` nahradí `0.0`; `Format` s 5 desatinnými
+  miestami
+- `PoiRecord`: rozloženie 82 B s posunmi polí, kontrola dĺžky textov v konštruktore, obchodné pravidlá (povinný názov,
+  `;`, rozsah súradníc) až vo fasáde, zarovnanie súradníc a času na sekundy v konštruktore, heš 128 bitov z `mix64`
+  vypočítaný v konštruktore, vzor na hľadanie
+- `PoiIdRecord`: 20 B, heš sú bity `Id`
+- presun pomocných metód pre texty z `PersonRecord` do jadra, aby ich používali oba záznamy
+- návrh testov kroku 2
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** opravené rozšírenia jadra; podľa postupu študent napíše `Coordinates` a záznamy POI.
+
+---
+
+## AI-53. Kontrola `Coordinates` a záznamov POI
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Hotovo, skontroluj
+
+**Získané informácie:**
+
+- riešenie sa preloží v Release bez chýb a varovaní; presun textových metód do `FixedText` a ich použitie
+  v `PersonRecord` sú správne; rozloženie `PoiRecord` (82 B) a prevod na bajty a späť sedia
+- `PoiIdRecord.ReadFrom` číta `Lon` od bajtu 8 namiesto 12; overovací program ukázal namiesto 18.73941 nezmyselné číslo
+- `Coordinates.Parse` oreže v `double`; overovací program prešiel všetkých 36 000 001 hodnôt s 5 desatinnými miestami
+  od −180 po 180 a 2 738 912 z nich dalo predchádzajúcu hodnotu (napr. „-167.77208“ na −167.77207, najmenšia
+  zasiahnutá hodnota 0.00007)
+- `Parse("-0.000001")` aj `Normalize(-0.0)` vracajú `-0.0`, `Format` vypíše „-0.00000“ a heš sa líši od polohy 0.0
+- odchýlky od návrhu: dolná polovica hešu je len `Mix64(latBits)`, body s rovnakou zemepisnou šírkou majú spoločných
+  prvých 64 bitov; čas sa v konštruktore nezaokrúhľuje na sekundy; `PoiIdRecord` neupravuje súradnice
+- nové súbory nemajú popisy ani komentáre o použití AI
+- tester sa nespúšťal; overovacie programy bežali mimo repozitára, kód projektu AI nezmenila
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** študent opraví chyby v `Coordinates` a záznamoch POI.
+
+---
+
+## AI-54. Kontrola opravených `Coordinates` a záznamov POI
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> opravil som prosim skontroluj
+
+**Získané informácie:**
+
+- všetkých šesť pripomienok z AI-53 je opravených: `Parse` cez `decimal`, `Normalize` bez `-0.0`, `Lon`
+  v `PoiIdRecord` od bajtu 12, dolná polovica hešu `Mix64(latBits ^ Mix64(lonBits))`, čas orezaný na sekundy,
+  `PoiIdRecord` upravuje súradnice
+- overovací program mimo repozitára (13 kontrol, všetky prešli): `Parse` dá správnu hodnotu pre všetkých
+  36 000 001 hodnôt s 5 desatinnými miestami od −180 po 180 aj pre ich 9-miestne predĺženia, `Normalize` je na nich
+  idempotentný, príklad z fóra sa oreže aj pre záporné hodnoty, `-0.0` sa nahradí `0.0` a heš je rovnaký ako pre 0.0,
+  desatinná čiarka vyhodí `FormatException`, oba záznamy prežijú prevod na bajty a späť, `WriteTo` zapíše všetkých
+  82 bajtov, pri rovnakej zemepisnej šírke sa heš líši už v prvom bite a 200 000 rôznych polôh v SR má rôznu dolnú
+  polovicu hešu
+- stále chýbajú popisy a komentáre o použití AI v nových súboroch a pri zmenených metódach `PersonRecord`
+- riešenie sa preloží v Debug aj Release bez varovaní a celý tester (13 pevných testov, krátke behy, 30 scenárov)
+  po zmene `PersonRecord` prešiel
+- kontrola čítaním a overovacími programami, kód projektu AI nezmenila
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** `Coordinates` a záznamy POI sú hotové, chýbajú komentáre; ďalej nasleduje fasáda `PoiDatabase`.
+
+---
+
+## AI-55. Komentáre v záznamoch POI a postup pri fasáde `PoiDatabase`
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> doplň komentáre a pojdeme na krok 3
+
+**Získaný kód (úpravy od AI):**
+
+- popisy a komentáre o použití AI v `Coordinates`, `PoiRecord`, `PoiIdRecord` a `FixedText` (vrátane zdôvodnenia
+  orezania v `decimal`, náhrady `-0.0`, bijektívnosti hešu a funkcie `Mix64`) a odkaz na AI-52 pri `WriteTo`
+  a `ReadFrom` v `PersonRecord`; kód metód sa nezmenil
+- konce riadkov v prepísaných súboroch vrátené na CRLF
+
+**Overenie:** krátky overovací program mimo repozitára (prevod záznamov, orezanie, `-0.0`, heš pri rovnakej šírke)
+dal rovnaké výsledky ako pred doplnením komentárov. Riešenie sa preloží v Debug aj Release bez varovaní a celý
+tester (13 pevných testov, krátke behy, 30 scenárov) prešiel.
+
+**Získané informácie (krok 3):**
+
+- konštruktor fasády: priečinok, f súboru P (najmenej 2) a f súboru I, zmazanie starých súborov, `MaxSameHash = 2`
+  pre P, uvoľnenie súboru P, ak vytvorenie súboru I zlyhá
+- metódy operácií 1 až 5 s poradím krokov, kontrola vstupu so slovenskými správami, vrátenie vloženia do P pri chybe I,
+  `nextId` zvýšený až po úspechu
+- `Import` pre CSV s pôvodným id a dátumami v opačnom poradí (najprv I kvôli duplicitnému id, potom P) a s dôvodom
+  odmietnutia; `GetAll`, výpis oboch súborov, počítadlá prenosov, príznak neuložených zmien
+- návrh pevných testov a náhodného testera fasády proti referencii v operačnej pamäti
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** komentáre v záznamoch POI; podľa postupu študent napíše fasádu `PoiDatabase`.
+
+---
+
+## AI-56. Kontrola fasády `PoiDatabase`
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Hotovo, skontroluj
+
+**Získané informácie:**
+
+- riešenie sa preloží v Release bez chýb a varovaní
+- overovací program mimo repozitára: operácie `Add`, `FindByPosition`, `FindById`, `Update` a `Delete` sú správne;
+  20 000 náhodných operácií porovnaných s referenciou v pamäti (5 861 bodov, 415 odmietnutých tretích bodov na polohe)
+  prešlo vrátane počtu prístupov podľa tabuľky v návrhu; tretí bod na polohe stojí 1 čítanie a nespotrebuje id
+- `Import` pri odmietnutí v súbore P nevráti späť vloženie do súboru I: id ostane v I, `FindById` vráti `null`
+  a ďalší import s tým istým id na inej polohe sa odmietne ako duplicitný
+- `Import` nekontroluje texty ani rozsah súradníc
+- `CheckTexts` pustí názov len z medzier a nekontroluje `;` a koniec riadku v opise (pokazilo by to CSV)
+- `CheckPosition` odmieta hraničné hodnoty ±90 a ±180, hoci správa hovorí „od -90 do 90“
+- správa výnimky obsahuje anglický dodatok „(Parameter 'name')“, lebo sa zadáva názov parametra
+- pri nekonzistencii súborov `FindById` a `Delete` ticho vrátia `null` namiesto výnimky
+- chýbajú popisy a komentáre o použití AI
+- kontrola čítaním a overovacím programom, kód projektu AI nezmenila
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** študent opraví chyby vo fasáde.
+
+---
+
+## AI-57. Oprava fasády `PoiDatabase`
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Oprav to ty
+
+**Získaný kód (úpravy od AI):**
+
+- `Import`: kontrola textov a polohy (správa výnimky je dôvod odmietnutia), id musí byť kladné, pri odmietnutí
+  alebo výnimke v súbore P sa zápis do súboru I vráti
+- `CheckTexts`: názov nesmie byť len z medzier, `;` a koniec riadku sa kontrolujú v názve aj v opise
+- `CheckPosition`: hraničné hodnoty ±90 a ±180 sú platné, `NaN` sa odmietne
+- výnimky pre GUI bez názvu parametra (bez dodatku „(Parameter 'name')“), kontrola blokovacích faktorov
+  so slovenskou správou pred vytvorením súborov
+- `FindById` a `Delete` pri nekonzistencii súborov vyhodia `InvalidDataException`
+- verejné konštanty `PositionFileName` a `IdFileName`, pomocné metódy `IdKey` a `Inconsistent`
+- popisy a komentáre o použití AI pri triede a všetkých metódach
+
+**Overenie:** overovací program mimo repozitára (16 kontrol, všetky prešli): odmietnutý import vráti zápis do I
+a id sa dá použiť na inej polohe, import odmietne duplicitné id, prázdny názov, polohu mimo rozsahu a id 0; hraničné
+hodnoty sa dajú vložiť; `;` a koniec riadku v opise, názov z medzier, `NaN` a zlé blokovacie faktory sa odmietnu;
+20 000 náhodných operácií vrátane importu (5 729 bodov, 404 odmietnutých tretích bodov, 1 256 odmietnutých importov)
+sedí s referenciou v pamäti aj s počtom prístupov. Riešenie sa preloží bez varovaní.
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** fasáda `PoiDatabase` je hotová; ďalej nasleduje `PoiCsv` a `PoiGenerator`.

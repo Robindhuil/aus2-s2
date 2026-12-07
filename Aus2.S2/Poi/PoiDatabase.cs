@@ -1,0 +1,255 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+
+namespace Aus2.S2.Poi;
+
+// Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55, AI-57)
+// fasáda aplikácie POI Manager: operácie 1 až 5 nad dvoma hešovacími súbormi, GUI volá len túto triedu
+// súbor P (podľa polohy) má celé body, súbor I (podľa id) má id a polohu ako odkaz do P
+public sealed class PoiDatabase : IDisposable
+{
+    public const string PositionFileName = "poi-poloha.bin";
+    public const string IdFileName = "poi-id.bin";
+
+    // na jednej polohe môžu byť najviac 2 body (zadanie)
+    private const int MaxPerPosition = 2;
+
+    // znaky, ktoré by pokazili riadok CSV
+    private static readonly char[] ForbiddenChars = { ';', '\n', '\r' };
+
+    private readonly DynamicHashFile<PoiRecord> _byPosition;
+    private readonly DynamicHashFile<PoiIdRecord> _byId;
+    private int _nextId = 1;
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55, AI-57)
+    // nová prázdna databáza v priečinku, staré súbory databázy sa zmažú; súbor P potrebuje f ≥ 2
+    public PoiDatabase(string directory, int positionBlockingFactor, int idBlockingFactor)
+    {
+        if (positionBlockingFactor < MaxPerPosition)
+        {
+            throw new ArgumentException("Blokovací faktor súboru podľa polohy musí byť aspoň " + MaxPerPosition + ".");
+        }
+        if (idBlockingFactor < 1)
+        {
+            throw new ArgumentException("Blokovací faktor súboru podľa id musí byť aspoň 1.");
+        }
+
+        Directory.CreateDirectory(directory);
+        string posPath = Path.Combine(directory, PositionFileName);
+        string idPath = Path.Combine(directory, IdFileName);
+        if (File.Exists(posPath)) File.Delete(posPath);
+        if (File.Exists(idPath)) File.Delete(idPath);
+
+        _byPosition = new DynamicHashFile<PoiRecord>(posPath, positionBlockingFactor, MaxPerPosition);
+        try
+        {
+            _byId = new DynamicHashFile<PoiIdRecord>(idPath, idBlockingFactor);
+        }
+        catch
+        {
+            // súbor P je už otvorený, inak by ostal zamknutý
+            _byPosition.Dispose();
+            throw;
+        }
+    }
+
+    public long Count => _byPosition.Count;
+    public int NextId => _nextId;
+    public long PositionReads => _byPosition.Reads;
+    public long PositionWrites => _byPosition.Writes;
+    public long IdReads => _byId.Reads;
+    public long IdWrites => _byId.Writes;
+    public bool HasUnsavedChanges { get; private set; }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55, AI-57)
+    // operácia 1: všetky body na polohe (0 až 2), najviac 1 čítanie
+    public List<PoiRecord> FindByPosition(double lat, double lon)
+    {
+        return _byPosition.FindAll(PoiRecord.ForPosition(lat, lon));
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55, AI-57)
+    // operácia 2: null, ak sú na polohe už 2 body (1 čítanie, id sa nespotrebuje); chybný vstup = ArgumentException
+    // najprv P, kde sa overí limit na polohe, potom I; ak zlyhá I, vloženie do P sa vráti
+    public PoiRecord? Add(string name, string description, double lat, double lon)
+    {
+        CheckTexts(name, description);
+        CheckPosition(lat, lon);
+
+        DateTime now = DateTime.Now;
+        PoiRecord record = new PoiRecord(_nextId, name, description, lat, lon, now, now);
+
+        if (!_byPosition.Insert(record))
+        {
+            return null;
+        }
+
+        try
+        {
+            _byId.Insert(new PoiIdRecord(record.Id, record.Lat, record.Lon));
+        }
+        catch
+        {
+            _byPosition.Delete(record);
+            throw;
+        }
+
+        _nextId++;
+        HasUnsavedChanges = true;
+        return record;
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55, AI-57)
+    // operácia 3: bod vybraný z výsledku operácie 1 dostane nový názov a opis; id, poloha a dátum vytvorenia ostanú
+    // súbor I sa nemení, lebo id ani poloha sa nemenia
+    public PoiRecord Update(PoiRecord selected, string name, string description)
+    {
+        CheckTexts(name, description);
+
+        PoiRecord updated = new PoiRecord(selected.Id, name, description, selected.Lat, selected.Lon, selected.CreatedAt, DateTime.Now);
+        if (!_byPosition.Update(updated))
+        {
+            throw new InvalidOperationException("Bod sa v súbore nenašiel.");
+        }
+
+        HasUnsavedChanges = true;
+        return updated;
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55, AI-57)
+    // operácia 4: súbor I dá polohu, súbor P celý bod; nájdený bod stojí 2 čítania
+    public PoiRecord? FindById(int id)
+    {
+        PoiIdRecord? idRecord = _byId.Find(IdKey(id));
+        if (idRecord == null)
+        {
+            return null;
+        }
+
+        return _byPosition.Find(PoiRecord.ForKey(id, idRecord.Lat, idRecord.Lon)) ?? throw Inconsistent(id);
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55, AI-57)
+    // operácia 5: súbor I vráti polohu, podľa nej sa bod vymaže zo súboru P; vráti vymazaný bod alebo null
+    public PoiRecord? Delete(int id)
+    {
+        PoiIdRecord? idRecord = _byId.Delete(IdKey(id));
+        if (idRecord == null)
+        {
+            return null;
+        }
+
+        PoiRecord deleted = _byPosition.Delete(PoiRecord.ForKey(id, idRecord.Lat, idRecord.Lon)) ?? throw Inconsistent(id);
+        HasUnsavedChanges = true;
+        return deleted;
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55, AI-57)
+    // bod z CSV s pôvodným id a dátumami; null = vložený, inak dôvod odmietnutia pre zoznam chýb
+    // najprv I (odhalí duplicitné id), potom P (limit 2 bodov na polohe); pri odmietnutí v P sa zápis do I vráti
+    public string? Import(PoiRecord record)
+    {
+        try
+        {
+            CheckTexts(record.Name, record.Description);
+            CheckPosition(record.Lat, record.Lon);
+        }
+        catch (ArgumentException e)
+        {
+            return e.Message;
+        }
+        if (record.Id < 1)
+        {
+            return "Id musí byť kladné.";
+        }
+
+        if (!_byId.Insert(new PoiIdRecord(record.Id, record.Lat, record.Lon)))
+        {
+            return "Duplicitné id.";
+        }
+
+        try
+        {
+            if (!_byPosition.Insert(record))
+            {
+                _byId.Delete(IdKey(record.Id));
+                return "Na polohe sú už 2 body.";
+            }
+        }
+        catch
+        {
+            _byId.Delete(IdKey(record.Id));
+            throw;
+        }
+
+        _nextId = Math.Max(_nextId, record.Id + 1);
+        HasUnsavedChanges = true;
+        return null;
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55)
+    // všetky body pre CSV, 1 čítanie na obsadený blok súboru P
+    public IEnumerable<PoiRecord> GetAll() => _byPosition.GetAll();
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55)
+    public void DumpPositionFile(TextWriter output) => _byPosition.Dump(output);
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55)
+    public void DumpIdFile(TextWriter output) => _byId.Dump(output);
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55)
+    // volá sa po uložení do CSV
+    public void MarkSaved() => HasUnsavedChanges = false;
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55)
+    public void Dispose()
+    {
+        _byPosition.Dispose();
+        _byId.Dispose();
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-57)
+    // vzor pre súbor I: rozhoduje len id
+    private static PoiIdRecord IdKey(int id) => new PoiIdRecord(id, 0, 0);
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-57)
+    private static InvalidDataException Inconsistent(int id) =>
+        new InvalidDataException("Súbory databázy si nezodpovedajú: id " + id + " je v súbore podľa id, ale nie v súbore podľa polohy.");
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55, AI-57)
+    // správy idú priamo do GUI, preto výnimka bez názvu parametra (inak .NET pridá „(Parameter 'name')“)
+    private static void CheckTexts(string name, string description)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("Názov je povinný.");
+        }
+        if (name.Length > PoiRecord.MaxNameLength)
+        {
+            throw new ArgumentException("Názov môže mať najviac " + PoiRecord.MaxNameLength + " znakov.");
+        }
+        if (description == null || description.Length > PoiRecord.MaxDescriptionLength)
+        {
+            throw new ArgumentException("Opis môže mať najviac " + PoiRecord.MaxDescriptionLength + " znakov.");
+        }
+        if (name.IndexOfAny(ForbiddenChars) >= 0 || description.IndexOfAny(ForbiddenChars) >= 0)
+        {
+            throw new ArgumentException("Názov ani opis nesmú obsahovať ; ani koniec riadku.");
+        }
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55, AI-57)
+    // hraničné hodnoty platia; NaN nesplní žiadne porovnanie, preto podmienka v tvare „nie je v rozsahu“
+    private static void CheckPosition(double lat, double lon)
+    {
+        if (!(lat >= -90 && lat <= 90))
+        {
+            throw new ArgumentException("Zemepisná šírka musí byť od -90 do 90.");
+        }
+        if (!(lon >= -180 && lon <= 180))
+        {
+            throw new ArgumentException("Zemepisná dĺžka musí byť od -180 do 180.");
+        }
+    }
+}

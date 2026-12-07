@@ -76,6 +76,21 @@ public sealed class Block<T> where T : class, IRecord<T>
         return null;
     }
 
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-50)
+    // nahradí záznam s rovnakým kľúčom; false, ak v bloku nie je
+    public bool Replace(T record)
+    {
+        for (int i = 0; i < ValidCount; i++)
+        {
+            if (_records[i] != null && _records[i]!.HasSameKey(record))
+            {
+                _records[i] = record;
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-4, AI-5, AI-13, AI-27)
     public void WriteTo(Span<byte> destination)
     {
