@@ -220,24 +220,26 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         DumpBlocks(output, Math.Max(maxDepth, MinDumpBits));
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12, AI-62)
     // počty vrcholov a hĺbka súboru, zásobník namiesto rekurzie
+    // zásobník je lineárny zoznam (koniec zoznamu = vrch), iné hotové údajové štruktúry pravidlá predmetu nepovoľujú
     private (int InternalCount, int ExternalCount, int MaxDepth) GetTrieStats()
     {
         int internalCount = 0;
         int externalCount = 0;
         int maxDepth = 0;
-        Stack<(TrieNode Node, int Depth)> stack = new Stack<(TrieNode Node, int Depth)>();
-        stack.Push((_root, 0));
+        List<(TrieNode Node, int Depth)> stack = new List<(TrieNode Node, int Depth)>();
+        stack.Add((_root, 0));
 
         while (stack.Count > 0)
         {
-            var (node, depth) = stack.Pop();
+            var (node, depth) = stack[^1];
+            stack.RemoveAt(stack.Count - 1);
             if (node is InternalNode internalNode)
             {
                 internalCount++;
-                stack.Push((internalNode.Right, depth + 1));
-                stack.Push((internalNode.Left, depth + 1));
+                stack.Add((internalNode.Right, depth + 1));
+                stack.Add((internalNode.Left, depth + 1));
             }
             else
             {
@@ -249,25 +251,26 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         return (internalCount, externalCount, maxDepth);
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12)
-    // trie v preorder: najprv vrchol, potom ľavý a pravý podstrom
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12, AI-62)
+    // trie v preorder: najprv vrchol, potom ľavý a pravý podstrom; zásobník je lineárny zoznam
     private void DumpTrie(TextWriter output, int maxDepth)
     {
         output.WriteLine("=== trie (preorder) ===");
         int width = Math.Max(maxDepth, 1);
-        Stack<(TrieNode Node, string Prefix)> stack = new Stack<(TrieNode Node, string Prefix)>();
-        stack.Push((_root, ""));
+        List<(TrieNode Node, string Prefix)> stack = new List<(TrieNode Node, string Prefix)>();
+        stack.Add((_root, ""));
 
         while (stack.Count > 0)
         {
-            var (node, prefix) = stack.Pop();
+            var (node, prefix) = stack[^1];
+            stack.RemoveAt(stack.Count - 1);
             string label = (prefix.Length == 0 ? "ε" : prefix).PadRight(width);
 
             if (node is InternalNode internalNode)
             {
                 output.WriteLine($"{label}  interný");
-                stack.Push((internalNode.Right, prefix + "1"));
-                stack.Push((internalNode.Left, prefix + "0"));
+                stack.Add((internalNode.Right, prefix + "1"));
+                stack.Add((internalNode.Left, prefix + "0"));
             }
             else
             {

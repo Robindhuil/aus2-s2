@@ -1594,3 +1594,239 @@ body aj `NextId`, dočasný súbor po uložení nezostane; chyby v ukážkovom s
 **Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
 
 **Využitie:** CSV a generátor sú hotové; ďalej nasleduje GUI.
+
+---
+
+## AI-61. Prehľad stavu pred GUI
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> pred tym este ako sa fully pohneme na GUI sprav review toho co vsetko mame
+
+**Získané informácie:**
+
+- porovnanie hotových častí so zadaním S2, pravidlami predmetu a návrhom `docs/S2-navrh-poi.md`: jadro, záznamy POI,
+  fasáda, CSV a generátor sú hotové a overené; chýba GUI, spustiteľný súbor, dokumentácia práce, obrázky
+  v dokumentácii použitia AI a aktualizácia dokumentu `S2-dokumentacia-AI.docx` (končí pri AI-29)
+- na commite `7132671` sa riešenie preloží v Debug aj Release bez varovaní a celý tester (13 pevných testov,
+  krátke behy, 30 scenárov) prešiel
+- zistenia v kóde: `Stack<T>` v `GetTrieStats` a `DumpTrie` naráža na pravidlo vlastných údajových štruktúr (výnimkou
+  je len lineárny zoznam); `Add` ignoruje výsledok vloženia do súboru I; rozšírenia jadra a logika POI sú overené len
+  programami mimo repozitára, v testeri nie sú
+- všetky metódy jadra a POI majú komentár o použití AI, rekurzia sa nikde nepoužíva
+- upozornenia pre GUI: výpis súborov zvyšuje počítadlá čítaní, staré `PoiDatabase` sa musí uvoľniť pred vytvorením
+  novej v tom istom priečinku, chyby `Coordinates.Parse` treba zachytiť
+- časový plán do termínu odovzdania (pondelok 7. 12. 2026 o 12:00) a poradie zostávajúcej práce
+- kontrola čítaním a spustením testera, kód projektu AI nezmenila
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** podklad pre poradie zostávajúcej práce.
+
+---
+
+## AI-62. Oprava drobností z prehľadu a plán GUI
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Najprv opráv tie dve drobnosti a potom sa vyhneme na GUI
+
+**Získaný kód (úpravy od AI):**
+
+- `DynamicHashFile.GetTrieStats` a `DumpTrie`: zásobník `Stack<T>` nahradený lineárnym zoznamom `List<T>` (vrch
+  zásobníka je koniec zoznamu), poradie prechodu sa nezmenilo
+- `PoiDatabase.Add`: ak vloženie do súboru I vráti `false`, vloženie do súboru P sa vráti a vyhodí sa
+  `InvalidDataException`
+
+**Overenie:** riešenie sa preloží v Debug aj Release bez varovaní, celý tester prešiel a jeho výstup (vrátane ukážky
+výpisu trie) sa zhoduje s predchádzajúcim behom riadok po riadku. Overovací program mimo repozitára: generátor vložil
+5 000 bodov a každý sa nájde podľa id; výpis oboch súborov prebehol.
+
+**Získané informácie:** plán GUI v samostatnom projekte `Aus2.S2.App` prevzatom z S1 (štartovacie okno, hlavné
+okno s operáciami 1 až 5, formulár bodu, okno s výpisom súborov, cena poslednej operácie, otázka pri zatvorení).
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** jadro bez hotových údajových štruktúr okrem lineárneho zoznamu, konzistentné vkladanie bodu; podklad
+pre GUI.
+
+---
+
+## AI-63. Kostra GUI
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> zacni sprav mi najprv kostru celeho GUI systemu
+
+**Získaný kód:**
+
+- projekt `Aus2.S2.App` (WinForms, `net10.0-windows`, odkaz len na knižnicu `Aus2.S2`), pridaný do riešenia
+- `Program`: štartovacie okno, potom hlavné okno
+- `StartForm` (hotové): priečinok databázy, blokovacie faktory súboru podľa polohy (≥ 2, predvolene 5) a podľa id
+  (≥ 1, predvolene 10), voliteľné CSV na načítanie, vytvorenie `PoiDatabase` a hlásenie chybných riadkov CSV
+- `MainForm`: rozloženie (vstupy polohy a id, tlačidlá operácií 1 až 5, generátor s počtom a seedom, CSV, výpis
+  súborov, tabuľka výsledkov, stavový riadok), hotové spoločné časti `RunOperation` (cena operácie ako rozdiel
+  počítadiel čítaní a zápisov oboch súborov), `ShowResult`, `Selected`, `UpdateStatus` a otázka na uloženie pri
+  zatvorení; obslužné metódy operácií 1 až 5, generovania, CSV a výpisu majú `TODO` s postupom a zatiaľ len hlásenie
+- `PoiForm` (hotové): formulár nového bodu aj editácie, pri editácii id a poloha len na čítanie, dĺžka textov
+  obmedzená v poli, pri chybe ostane okno otvorené
+- `DumpForm` (hotové): dve záložky so sekvenčným výpisom súborov písmom s pevnou šírkou
+- `Input` (hotové): čítanie súradnice cez `Coordinates.Parse` (čiarka sa zmení na bodku), id, formát dátumu,
+  rozpoznanie chýb vstupu a súboru, hlásenia
+
+**Overenie:** riešenie sa preloží v Debug aj Release bez varovaní; program sa spustí a otvorí štartovacie okno
+„POI Manager – nová databáza“. Hlavné okno sa ručne neprechádzalo.
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** kostra GUI; obslužné metódy hlavného okna dopĺňa študent podľa `TODO`.
+
+---
+
+## AI-64. Kontrola doplnených obslužných metód GUI
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> okej nejake todo som doplnil skontroluj
+
+**Získané informácie:**
+
+- doplnené sú `FindByPosition`, `FindById`, `DeletePoi`, `Generate` a `ShowDump`; zostávajú `AddPoi`, `EditPoi`,
+  `SaveCsv` a `LoadCsv`; riešenie sa preloží bez varovaní
+- `DeletePoi`: dialóg má tlačidlá OK a Zrušiť, ale porovnáva sa s `DialogResult.Yes`, bod sa preto nikdy nevyradí
+- `ShowDump`: výpisy sú v konštruktore `DumpForm` prehodené, záložka súboru podľa polohy by ukazovala súbor podľa id
+- `FindByPosition`: nadpis výsledku skladá súradnice bez formátu (`lat.ToString()`), na slovenskom Windows
+  s čiarkou a nie na 5 desatinných miest; pri chybe sa ukáže prázdny výsledok
+- `FindById`: pri neexistujúcom id tabuľka ostane so starým výsledkom
+- `Generate`: kurzor čakania sa po skončení nevráti
+- kontrola čítaním a prekladom, kód projektu AI nezmenila
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** študent opraví doplnené metódy a dopíše zvyšné `TODO`.
+
+---
+
+## AI-65. Kontrola dokončených obslužných metód GUI
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> okej dorobil som posledne todo kukni to
+
+**Získané informácie:**
+
+- v hlavnom okne už nie je žiadne `TODO`; riešenie sa preloží bez varovaní
+- pripomienky z AI-64 stále platia: `DeletePoi` porovnáva výsledok dialógu OK/Zrušiť s `Yes` (bod sa nevyradí),
+  `ShowDump` má prehodené výpisy, `FindByPosition` vypisuje súradnice bez formátu na 5 miest, `FindById` pri
+  neexistujúcom id nezmení tabuľku, `Generate` nevráti kurzor
+- `AddPoi` a `EditPoi`: `RunOperation` chybu zachytí a ukáže, formulár sa potom aj tak zatvorí a zadané údaje sa
+  stratia; pri plnej polohe (`Add` vráti `null`) sa používateľ nedozvie, že bod sa nevložil; navrhnutá úprava `PoiForm`
+  na `Func<PoiForm, bool>`, aby formulár ostal otvorený
+- `EditPoi` po uložení neobnoví tabuľku, ostane v nej starý názov
+- `SaveCsv` po uložení neobnoví stavový riadok
+- `LoadCsv` sa nepýta na neuložené zmeny a pri zlej hlavičke CSV ostane prázdna databáza, staré dáta sa stratia;
+  zobrazí všetky body naraz
+- kontrola čítaním a prekladom, okno sa ručne neprechádzalo, kód projektu AI nezmenila
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** zoznam opráv GUI.
+
+---
+
+## AI-66. Oprava obslužných metód GUI
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Oprav to ty
+
+**Získaný kód (úpravy od AI):**
+
+- `PoiForm`: commit je `Func<PoiForm, bool>`, pri `false` okno ostane otvorené
+- `AddPoi`: pri chybe vstupu ostane formulár otvorený, pri plnej polohe sa ukáže správa „Na polohe … sú už 2 body,
+  bod sa nevložil.“, po úspechu sa ukážu body na polohe
+- `EditPoi`: formulár ostane otvorený pri chybe, po uložení sa tabuľka obnoví
+- `FindByPosition`: súradnice v nadpise cez `Input.Coord` (5 desatinných miest), výsledok sa ukáže len po úspechu
+- `FindById`: neexistujúce id vyprázdni tabuľku s nadpisom „Bod s id … neexistuje“
+- `DeletePoi`: dialóg Áno/Nie, bod sa po potvrdení vyradí
+- `Generate`: kurzor sa vráti aj pri chybe
+- `SaveCsv`: po uložení sa obnoví stavový riadok
+- `LoadCsv`: otázka pri neuložených zmenách, kontrola hlavičky súboru pred zmazaním súčasnej databázy, v tabuľke
+  najviac 1 000 bodov
+- `ShowDump`: výpisy v správnych záložkách
+- nové pomocné metódy `ShowPosition` a `ShowPositionOf`, odkaz na AI-66 v komentároch zmenených metód
+
+**Overenie:** riešenie sa preloží v Debug aj Release bez varovaní, program v Release sa spustí a otvorí štartovacie
+okno. Hlavné okno sa ručne neprechádzalo.
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** GUI s operáciami 1 až 5, generátorom, CSV a výpisom súborov.
+
+---
+
+## AI-67. Kontrola celého GUI
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> sprav review nad celym gui
+
+**Získané informácie:**
+
+- overovací program mimo repozitára vytvoril databázu s 300 bodmi, otvoril všetky okná a vykreslil ich do obrázkov,
+  zavolal hľadanie podľa polohy a podľa id: hľadanie podľa polohy vrátilo 2 body za 1 čítanie, podľa id 1 bod za
+  2 čítania, neexistujúce id prázdny výsledok za 1 čítanie; formulár bodu, okno výpisu a štartovacie okno vyzerajú
+  správne
+- hlavné okno: štýl `Percent 100` sa priradí prvému riadku ľavého panela namiesto posledného, nad vstupmi je veľká
+  prázdna plocha a tlačidlá 3 až 5 a tlačidlá databázy sú mimo viditeľnej časti
+- stavový riadok: dlhá cesta k priečinku sa prekrýva s cenou operácie, začiatok ceny je odrezaný
+- návrhy: hlásenie chyby v `RunOperation` s vlastníkom `ActiveForm` (počas otvoreného formulára), stĺpec Id ako
+  číslo, aby sa správne triedil; pri zlyhaní vytvorenia databázy v `LoadCsv` ostane zatvorená databáza
+- splnené požiadavky zadania na GUI: operácie 1 až 5, vstup z klávesnice, ovládanie myšou, generátor, CSV, výpis
+  oboch binárnych súborov, súradnice na 5 desatinných miest, GUI pracuje len s fasádou
+- dialógy nového bodu, editácie, vyradenia a CSV sa naklikané neoverovali
+- kontrola čítaním a overovacím programom, kód projektu AI nezmenila
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** zoznam opráv GUI pred dokončením.
+
+---
+
+## AI-68. Oprava rozloženia hlavného okna
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Áno, oprav
+
+**Získaný kód (úpravy od AI):**
+
+- `MainForm`: nová metóda `NextRow` pridá každému riadku ľavého panela štýl `AutoSize`, štýl `Percent 100` tak patrí
+  poslednému riadku; `AddHeader`, `AddRow` a `AddButton` ju volajú
+- priečinok databázy je v titulku okna, stavový riadok ukazuje len počet bodov, ďalšie id a neuložené zmeny
+- `RunOperation` ukazuje chybu s vlastníkom `ActiveForm` (počas otvoreného formulára bodu)
+- stĺpec Id dostáva číslo, triedi sa číselne; odstránený nepotrebný `using System.Globalization`
+
+**Overenie:** riešenie sa preloží v Debug aj Release bez varovaní. Overovací program mimo repozitára vykreslil hlavné
+okno: všetkých 9 tlačidiel je viditeľných (najnižšie končí na 586 px z 699 px panela), titulok obsahuje priečinok,
+stavový riadok a cena operácie sa neprekrývajú; stĺpec Id sa po triedení zoradí číselne (88, 102, 108, …).
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** hlavné okno s viditeľnými operáciami a čitateľným stavovým riadkom.

@@ -69,7 +69,7 @@ public sealed class PoiDatabase : IDisposable
         return _byPosition.FindAll(PoiRecord.ForPosition(lat, lon));
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55, AI-57)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55, AI-57, AI-62)
     // operácia 2: null, ak sú na polohe už 2 body (1 čítanie, id sa nespotrebuje); chybný vstup = ArgumentException
     // najprv P, kde sa overí limit na polohe, potom I; ak zlyhá I, vloženie do P sa vráti
     public PoiRecord? Add(string name, string description, double lat, double lon)
@@ -85,14 +85,22 @@ public sealed class PoiDatabase : IDisposable
             return null;
         }
 
+        bool insertedById;
         try
         {
-            _byId.Insert(new PoiIdRecord(record.Id, record.Lat, record.Lon));
+            insertedById = _byId.Insert(new PoiIdRecord(record.Id, record.Lat, record.Lon));
         }
         catch
         {
             _byPosition.Delete(record);
             throw;
+        }
+
+        // nové id v súbore I byť nemôže; ak predsa je, súbory by sa rozišli, preto sa vloženie do P vráti
+        if (!insertedById)
+        {
+            _byPosition.Delete(record);
+            throw new InvalidDataException("Id " + record.Id + " už je v súbore podľa id, bod sa nevložil.");
         }
 
         _nextId++;
