@@ -12,8 +12,12 @@ public sealed class BadHashRecord(int key, int value) : IRecord<BadHashRecord>
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12)
     public static int Size => 8;
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12)
-    public ulong GetHash() => (ulong)(Key & 7);
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-35)
+    // len 3 bity kľúča: záznamy s rovnakým Key & 7 majú rovnaký celý heš
+    public static int HashBits => 3;
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-35)
+    public int GetHashBit(int index) => (Key >> index) & 1;
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12)
     public bool HasSameKey(BadHashRecord other) => Key == other.Key;

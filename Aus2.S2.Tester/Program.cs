@@ -132,6 +132,17 @@ catch (Exception ex)
     Environment.ExitCode = 1;
 }
 
+// Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-41)
+try
+{
+    FixedTests.LongHash();
+}
+catch (Exception ex)
+{
+    Console.WriteLine("Nastala chyba v Test 13: " + ex.Message);
+    Environment.ExitCode = 1;
+}
+
 // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12, AI-23)
 // nepovinné argumenty: počet operácií na scenár a seed
 try

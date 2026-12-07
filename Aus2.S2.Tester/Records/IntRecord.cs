@@ -12,11 +12,12 @@ public sealed class IntRecord(int key, int value) : IRecord<IntRecord>
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-4)
     public static int Size => 8;
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-4)
-    public ulong GetHash()
-    {
-        return (ulong)Key;
-    }
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-35)
+    // heš sú bity kľúča; dva rôzne int sa líšia niekde v týchto 32 bitoch
+    public static int HashBits => 32;
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-35)
+    public int GetHashBit(int index) => (Key >> index) & 1;
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-4)
     public bool HasSameKey(IntRecord other)

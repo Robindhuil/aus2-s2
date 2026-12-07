@@ -150,9 +150,10 @@ public static class FixedTests
         }
     }
 
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-41)
     public static void TestEmptyDynamicHashFile()
     {
-        Console.WriteLine("Spúšťam Test 4 pre GetBit, FindExternal, Find...");
+        Console.WriteLine("Spúšťam Test 4 pre GetHashBit, FindExternal, Find...");
 
         string filePath = "test_hashfile.bin";
         try
@@ -178,7 +179,7 @@ public static class FixedTests
                 }
             }
 
-            Console.WriteLine("Test 4 (GetBit, FindExternal, Find): OK");
+            Console.WriteLine("Test 4 (GetHashBit, FindExternal, Find): OK");
         }
         finally
         {
@@ -797,7 +798,78 @@ public static class FixedTests
         Console.WriteLine("Test 12 (MultiLevelMerge): OK");
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-41)
+    // heše sa líšia až v bite 100: trie musí ísť za 64. bit a mazanie ju zlúči späť na koreň
+    public static void LongHash()
+    {
+        Console.WriteLine("Spúšťam Test 13 pre heš dlhší ako 64 bitov...");
+
+        const int differingBit = 100;
+        // striedavé bity: prázdni bratia na ceste sú vľavo aj vpravo
+        const ulong low = 0xA5A5A5A5A5A5A5A5UL;
+        FixedHashRecord first = new FixedHashRecord(1, low);
+        FixedHashRecord second = new FixedHashRecord(2, low, 1UL << (differingBit - 64));
+
+        string filePath = "test_long_hash.bin";
+        try
+        {
+            File.Delete(filePath);
+            using (DynamicHashFile<FixedHashRecord> file = new DynamicHashFile<FixedHashRecord>(filePath, blockingFactor: 1))
+            {
+                Check(file.Insert(first), "Prvý záznam sa nevložil!");
+
+                long reads = file.Reads;
+                long writes = file.Writes;
+                Check(file.Insert(second), "Druhý záznam sa nevložil, heš sa líši až v bite " + differingBit + "!");
+                Check(file.Reads - reads == 1 && file.Writes - writes == 2,
+                    "Štiepenie urobilo " + (file.Reads - reads) + " čítaní a " + (file.Writes - writes) + " zápisov, má 1 a 2");
+                CheckBlocks(file, 2, 0);
+
+                // v hĺbke 0 až 99 idú oba záznamy rovnako, brat mimo cesty je prázdny list bez bloku
+                TrieNode node = file.Root;
+                for (int depth = 0; depth < differingBit; depth++)
+                {
+                    Check(node is InternalNode, "Vrchol v hĺbke " + depth + " musí byť interný!");
+                    InternalNode internalNode = (InternalNode)node;
+                    bool right = first.GetHashBit(depth) == 1;
+                    CheckLeaf(right ? internalNode.Left : internalNode.Right, internalNode, BlockFile.NoBlock, 0);
+                    node = right ? internalNode.Right : internalNode.Left;
+                }
+
+                // v hĺbke 100 sa rozdelia: prvý ostane v pôvodnom bloku 0, druhý dostane nový blok 1
+                Check(node is InternalNode, "Vrchol v hĺbke " + differingBit + " musí byť interný!");
+                InternalNode split = (InternalNode)node;
+                CheckLeaf(split.Left, split, 0, 1);
+                CheckLeaf(split.Right, split, 1, 1);
+
+                foreach (FixedHashRecord record in new[] { first, second })
+                {
+                    reads = file.Reads;
+                    FixedHashRecord? found = file.Find(record);
+                    Check(found != null && found.HashHigh == record.HashHigh && file.Reads - reads == 1,
+                        "Záznam " + record.Key + " sa nenašiel jedným čítaním!");
+                }
+
+                StringWriter dump = new StringWriter();
+                file.Dump(dump);
+                Check(dump.ToString().Contains("hĺbka D=" + (differingBit + 1) + "  L=128"), "Výpis neukazuje hĺbku 101 a L=128!");
+
+                // vyprázdnený list splynie s bratom a potom s prázdnymi listami cez všetkých 100 úrovní
+                DeleteFixed(file, second, true, 1, 0);
+                CheckBlocks(file, 1, 0);
+                CheckLeaf(file.Root, null, 0, 1);
+                Check(file.Find(first) != null, "Po zlúčení sa stratil prvý záznam!");
+            }
+
+            Console.WriteLine("Test 13 (LongHash): OK");
+        }
+        finally
+        {
+            File.Delete(filePath);
+        }
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23, AI-41)
     private static void DeleteFixed(DynamicHashFile<FixedHashRecord> file, FixedHashRecord key, bool exists, int expectedReads, int expectedWrites)
     {
         long count = file.Count;
@@ -806,7 +878,8 @@ public static class FixedTests
 
         FixedHashRecord? removed = file.Delete(key);
 
-        Check(exists ? removed != null && removed.Key == key.Key && removed.Hash == key.Hash : removed == null,
+        Check(exists ? removed != null && removed.Key == key.Key && removed.Hash == key.Hash && removed.HashHigh == key.HashHigh
+                     : removed == null,
             "Vymazanie " + key.Key + " vrátilo " + removed);
         Check(file.Reads - reads == expectedReads && file.Writes - writes == expectedWrites,
             "Vymazanie " + key.Key + " urobilo " + (file.Reads - reads) + " čítaní a " + (file.Writes - writes) +

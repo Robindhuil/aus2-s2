@@ -24,7 +24,7 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
     private readonly Random _rnd;
     private readonly List<T> _reference = new List<T>();
     // rovnaký heš môže mať viac kľúčov, preto zoznam
-    private readonly Dictionary<ulong, List<T>> _byHash = new Dictionary<ulong, List<T>>();
+    private readonly Dictionary<string, List<T>> _byHash = new Dictionary<string, List<T>>();
     private readonly Queue<string> _lastOps = new Queue<string>();
     private readonly byte[] _bytesA = new byte[T.Size];
     private readonly byte[] _bytesB = new byte[T.Size];
@@ -124,11 +124,11 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
             InsertRecord(record);
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-12, AI-23)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-12, AI-23, AI-39)
     // nový záznam sa musí vložiť; pri f záznamoch s rovnakým hešom sa musí odmietnuť ako kolízia
     private void InsertRecord(T record)
     {
-        ulong hash = record.GetHash();
+        string hash = HashText(record);
         bool expectCollision = _byHash.TryGetValue(hash, out List<T>? sameHash)
                                && sameHash.Count >= _file.BlockingFactor;
         Log($"Insert {record}" + (expectCollision ? " (očakávaná kolízia)" : ""));
@@ -216,7 +216,7 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
         Require(_file.Writes == writes, "hľadanie nesmie nič zapísať");
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23, AI-39)
     // vložený záznam sa musí vymazať, vrátiť so všetkými poľami a potom sa už nesmie nájsť
     private T DeleteExisting()
     {
@@ -233,7 +233,7 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
         _reference[index] = _reference[^1];
         _reference.RemoveAt(_reference.Count - 1);
 
-        ulong hash = record.GetHash();
+        string hash = HashText(record);
         List<T> sameHash = _byHash[hash];
         sameHash.Remove(record);
         if (sameHash.Count == 0)
@@ -271,14 +271,13 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
         return removed;
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23, AI-39)
     // presný počet prenosov mazania, závisí len od listu a jeho brata pred mazaním
     private (int Reads, int Writes) ExpectedDeleteTransfers(T record, bool exists)
     {
-        ulong hash = record.GetHash();
         TrieNode node = _file.Root;
         for (int depth = 0; node is InternalNode internalNode; depth++)
-            node = DynamicHashFile<T>.GetBit(hash, depth) == 0 ? internalNode.Left : internalNode.Right;
+            node = record.GetHashBit(depth) == 0 ? internalNode.Left : internalNode.Right;
 
         ExternalNode leaf = (ExternalNode)node;
         if (leaf.RecordCount == 0)
@@ -292,7 +291,7 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
         return merges ? (2, 1) : (1, 1);
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-12, AI-22, AI-23)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-12, AI-22, AI-23, AI-39)
     // úplná kontrola trie, blokov a veľkosti súboru, zásobník namiesto rekurzie
     private void CheckAll()
     {
@@ -300,8 +299,8 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
 
         HashSet<int> usedBlocks = new HashSet<int>();
         HashSet<object> seenRecords = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        Stack<(TrieNode Node, int Depth, ulong Path)> stack = new Stack<(TrieNode Node, int Depth, ulong Path)>();
-        stack.Push((_file.Root, 0, 0UL));
+        Stack<(TrieNode Node, int Depth, string Path)> stack = new Stack<(TrieNode Node, int Depth, string Path)>();
+        stack.Push((_file.Root, 0, ""));
 
         while (stack.Count > 0)
         {
@@ -309,7 +308,7 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
 
             if (node is InternalNode internalNode)
             {
-                Require(depth < DynamicHashFile<T>.HashBits, "interný vrchol v hĺbke L");
+                Require(depth < T.HashBits, "interný vrchol v hĺbke L");
                 Require(internalNode.Left != null && internalNode.Right != null, "internému vrcholu chýba syn");
                 Require(internalNode.Left!.Parent == internalNode, "ľavý syn má zlého otca");
                 Require(internalNode.Right!.Parent == internalNode, "pravý syn má zlého otca");
@@ -318,8 +317,8 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
                     Require(left.RecordCount + right.RecordCount > _file.BlockingFactor,
                         $"externí bratia majú spolu {left.RecordCount + right.RecordCount} záznamov a nie sú zlúčení");
                 }
-                stack.Push((internalNode.Left, depth + 1, path));
-                stack.Push((internalNode.Right, depth + 1, path | (1UL << depth)));
+                stack.Push((internalNode.Left, depth + 1, path + "0"));
+                stack.Push((internalNode.Right, depth + 1, path + "1"));
             }
             else
             {
@@ -358,8 +357,8 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
             $"prázdny súbor má Count {_file.Count}, {_file.BlockCount} blokov, {_file.FreeCount} voľných, dĺžku {_file.FileLength}");
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12)
-    private void CheckExternal(ExternalNode node, int depth, ulong path, HashSet<int> usedBlocks, HashSet<object> seenRecords)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12, AI-39)
+    private void CheckExternal(ExternalNode node, int depth, string path, HashSet<int> usedBlocks, HashSet<object> seenRecords)
     {
         if (node.RecordCount == 0)
         {
@@ -377,10 +376,9 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
         for (int i = 0; i < block.ValidCount; i++)
         {
             T record = block.GetRecord(i);
-            ulong hash = record.GetHash();
             for (int bit = 0; bit < depth; bit++)
             {
-                Require(DynamicHashFile<T>.GetBit(hash, bit) == (int)((path >> bit) & 1),
+                Require(record.GetHashBit(bit) == path[bit] - '0',
                     $"záznam {record} je v bloku {node.BlockIndex} so zlým prefixom");
             }
 
@@ -403,10 +401,10 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
         return null;
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12, AI-39)
     private T? FindInReference(T key)
     {
-        if (!_byHash.TryGetValue(key.GetHash(), out List<T>? sameHash))
+        if (!_byHash.TryGetValue(HashText(key), out List<T>? sameHash))
             return null;
 
         foreach (T record in sameHash)
@@ -415,6 +413,18 @@ public sealed class RandomTester<T> where T : class, IRecord<T>
                 return record;
         }
         return null;
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-39)
+    // celý heš ako text bitov; kľúč referenčného slovníka, heš môže byť dlhší ako 64 bitov
+    private static string HashText(T record)
+    {
+        char[] bits = new char[T.HashBits];
+        for (int i = 0; i < bits.Length; i++)
+        {
+            bits[i] = record.GetHashBit(i) == 0 ? '0' : '1';
+        }
+        return new string(bits);
     }
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12)

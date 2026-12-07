@@ -23,6 +23,13 @@ public sealed class PersonRecord(string id, string name, int age) : IRecord<Pers
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-15)
     public static int Size => AgeOffset + sizeof(int);
 
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-35)
+    public static int HashBits => 64;
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-35)
+    // bity FNV-1a z GetHash
+    public int GetHashBit(int index) => (int)((GetHash() >> index) & 1);
+
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-15)
     // FNV-1a 64-bit nad bajtmi kľúča; na rozdiel od string.GetHashCode() je rovnaký aj po reštarte
     public ulong GetHash()

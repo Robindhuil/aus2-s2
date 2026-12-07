@@ -13,8 +13,9 @@ public static class RandomScenarios
     private const int ShortOperations = 30;
     private const string TextAlphabet = "abcdefghijklmnopqrstuvwxyzáäčďéíľĺňóôŕšťúýžABCŽŠČ0123456789 -";
     private static readonly int[] BlockingFactors = { 1, 2, 3, 5, 10 };
+    private const ulong LongHashLow = 0x5A5A5A5A5A5A5A5AUL;
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12, AI-15, AI-22, AI-23)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12, AI-15, AI-22, AI-23, AI-41)
     public static void RunAll(int operations, int seed)
     {
         Console.WriteLine($"=== generátor operácií ({operations} na scenár, seed {seed}) ===");
@@ -37,7 +38,17 @@ public static class RandomScenarios
 
             RunScenario("kľúče s dlhým spoločným prefixom", f, seed + 400 + f, operations,
                 rnd => new IntRecord(rnd.Next(0, 2000) << 15, rnd.Next()));
+
+            RunScenario("heš dlhší ako 64 bitov", f, seed + 500 + f, operations, NewLongHash);
         }
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-41)
+    // heš závisí len od kľúča a prvých 84 bitov majú všetky záznamy rovnakých; trie je vždy hlbšia ako 64
+    private static FixedHashRecord NewLongHash(Random rnd)
+    {
+        int key = rnd.Next(0, 20000);
+        return new FixedHashRecord(key, LongHashLow, (ulong)key << 20);
     }
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-22, AI-23)

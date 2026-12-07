@@ -7,14 +7,13 @@ using Aus2.S2.Records;
 using Aus2.S2.Storage;
 using Aus2.S2.Trie;
 
-// tester potrebuje čítať bloky a bity pri úplnej kontrole štruktúry
+// tester potrebuje čítať bloky a evidenciu voľných blokov pri úplnej kontrole štruktúry
 [assembly: InternalsVisibleTo("Aus2.S2.Tester")]
 
 namespace Aus2.S2;
 
 public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
 {
-    public const int HashBits = 64;
     private const int MinDumpBits = 8;
 
     private readonly BlockFile _file;
@@ -42,11 +41,10 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
     public long FileLength => _file.Length;
     public TrieNode Root => _root;
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-9, AI-10, AI-13)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-9, AI-10, AI-13, AI-37)
     public bool Insert(T record)
     {
-        ulong hash = record.GetHash();
-        var (node, depth) = FindExternal(hash);
+        var (node, depth) = FindExternal(record);
 
         if (node.BlockIndex == BlockFile.NoBlock)
         {
@@ -80,11 +78,10 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         return true;
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-6, AI-7)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-6, AI-7, AI-37)
     public T? Find(T key)
     {
-        ulong hash = key.GetHash();
-        var (node, depth) = FindExternal(hash);
+        var (node, depth) = FindExternal(key);
 
         if (node.RecordCount == 0)
         {
@@ -95,12 +92,11 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         return block.FindByKey(key);
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-16, AI-17, AI-23)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-16, AI-17, AI-23, AI-37)
     // vymaže záznam s kľúčom a vráti ho; null, ak v súbore nie je. Najviac 2 čítania a 1 zápis
     public T? Delete(T key)
     {
-        ulong hash = key.GetHash();
-        var (node, _) = FindExternal(hash);
+        var (node, _) = FindExternal(key);
 
         if (node.RecordCount == 0)
         {
@@ -120,7 +116,7 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         return removed;
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-12, AI-26)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-12, AI-26, AI-37)
     // sekvenčný výpis hlavičky, trie a všetkých blokov súboru; stojí jedno čítanie na každý obsadený blok
     public void Dump(TextWriter output)
     {
@@ -128,7 +124,7 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
 
         output.WriteLine("=== hlavička ===");
         output.WriteLine($"f={BlockingFactor}  záznam={T.Size} B  blok={BlockSize} B  blokov={BlockCount}  voľných={FreeCount}  " +
-                         $"záznamov={Count}  hĺbka D={maxDepth}  L={HashBits}");
+                         $"záznamov={Count}  hĺbka D={maxDepth}  L={T.HashBits}");
         output.WriteLine($"trie: interných={internalCount}  externých={externalCount}");
 
         DumpTrie(output, maxDepth);
@@ -193,7 +189,7 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         }
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12, AI-26, AI-27)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12, AI-26, AI-27, AI-37)
     // bloky po poradí v súbore, aby bolo vidno aj blok, na ktorý nič neukazuje
     private void DumpBlocks(TextWriter output, int bitsToShow)
     {
@@ -216,7 +212,7 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
                 if (slot < block.ValidCount)
                 {
                     T record = block.GetRecord(slot);
-                    output.WriteLine($"   [{slot}] {record}  bity {FormatBits(record.GetHash(), bitsToShow)}");
+                    output.WriteLine($"   [{slot}] {record}  bity {FormatBits(record, bitsToShow)}");
                 }
                 else
                 {
@@ -226,41 +222,35 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         }
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-12, AI-37)
     // bity v poradí, v akom ich číta trie
-    private static string FormatBits(ulong hash, int count)
+    private static string FormatBits(T record, int count)
     {
-        int shown = Math.Min(count, HashBits);
+        int shown = Math.Min(count, T.HashBits);
         StringBuilder text = new StringBuilder(shown + 1);
         for (int i = 0; i < shown; i++)
         {
-            text.Append(GetBit(hash, i));
+            text.Append(record.GetHashBit(i));
         }
-        if (shown < HashBits)
+        if (shown < T.HashBits)
         {
             text.Append('…');
         }
         return text.ToString();
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-6, AI-12)
-    internal static int GetBit(ulong hash, int index)
-    {
-        return (int)((hash >> index) & 1);
-    }
-
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-23)
     internal bool IsFree(int blockIndex) => _file.IsFree(blockIndex);
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-6)
-    private (ExternalNode Node, int Depth) FindExternal(ulong hash)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-6, AI-37)
+    private (ExternalNode Node, int Depth) FindExternal(T record)
     {
         TrieNode current = _root;
         int depth = 0;
 
         while (current is InternalNode internalNode)
         {
-            int bit = GetBit(hash, depth);
+            int bit = record.GetHashBit(depth);
             depth++;
 
             if (bit == 0)
@@ -292,14 +282,27 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         _file.WriteBlock(index, _buffer);
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-9, AI-10, AI-13)
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-37)
+    // zhoda celého hešu, všetkých T.HashBits bitov
+    private static bool SameHash(T a, T b)
+    {
+        for (int i = 0; i < T.HashBits; i++)
+        {
+            if (a.GetHashBit(i) != b.GetHashBit(i))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-9, AI-10, AI-13, AI-37)
     private void SplitAndInsert(ExternalNode node, int depth, Block<T> fullBlock, T record)
     {
-        ulong recHash = record.GetHash();
         bool allSameHash = true;
         for (int i = 0; i < fullBlock.ValidCount; i++)
         {
-            if (fullBlock.GetRecord(i).GetHash() != recHash)
+            if (!SameHash(fullBlock.GetRecord(i), record))
             {
                 allSameHash = false;
                 break;
@@ -329,7 +332,7 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
 
             foreach (var r in allRecords)
             {
-                int bit = GetBit(r.GetHash(), currentDepth);
+                int bit = r.GetHashBit(currentDepth);
                 if (bit == 0)
                 {
                     leftList.Add(r);

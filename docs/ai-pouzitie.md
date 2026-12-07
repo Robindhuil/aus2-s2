@@ -18,12 +18,13 @@ Formát je rovnaký ako v kapitole 9 dokumentácie S1. Kapitola dokumentuje kaž
 | AI (model) | Prostredie | Záznamy |
 |---|---|---|
 | Claude Opus 5.5 (`claude-opus-5-5`, Anthropic) | aplikácia Claude, záložka Code (agent s prístupom k súborom a terminálu), Fedora Linux | AI-1 až AI-15 |
-| Claude Opus 5.5 (`claude-opus-5-5`, Anthropic) | aplikácia Claude, záložka Code (agent s prístupom k súborom a terminálu), Windows 11 | AI-16 až AI-29 |
+| Claude Opus 5.5 (`claude-opus-5-5`, Anthropic) | aplikácia Claude, záložka Code (agent s prístupom k súborom a terminálu), Windows 11 | AI-16 až AI-30 |
 
 Zdroje konverzácií:
 
 - AI-1 až AI-15: `~/.claude/projects/-home-robin-Documents-dev-aus2-aus2/8cf793cd-616f-402c-91ac-338c3126a185.jsonl`
 - AI-16 až AI-29: `~/.claude/projects/C--Users-robob-Documents-ROBIN-dev-aus2-s2/c19bc7d6-883b-4b8d-a37f-9c95e4ca3e2f.jsonl`
+- AI-30: `~/.claude/projects/C--Users-robob-Documents-ROBIN-dev-aus2-s2/dbc3a962-c009-4fb5-9880-c6cc1aac98b8.jsonl`
 
 ---
 
@@ -740,3 +741,317 @@ behy a 25 scenárov (356 536 mazaní), v Debug to isté s 3 000 operáciami na s
 - odkazy v komentároch kódu zmenené z kapitoly 6.2 na dokumentáciu použitia AI, kód sa nezmenil
 
 **Využitie:** samostatná dokumentácia použitia AI odovzdávaná k druhej kontrole.
+
+---
+
+## AI-30. Analýza zadania a plán dokončenia S2
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> [zadanie S2-2026-2027-2.pdf, program predmetu AUS2] ideme pracovat na posledom zadani semestralnej prace S2. Precitaj si zadanie a pravidla vypracovania a sprav analyzu. Sprav roadmapu co treba vsetko spravit ake vystupy ocakavame a akym pristupom budeme postupovat. Jedine opravy z minulych kontrol je ze by sme nemali zadavat limit 64 bitov a teda mali by sme pracovat bez limitu. Co sa tykaa ostatnych veci nic vytknute nebolo. Nic neimplementujeme iba sa zatial rozpravame. Cela nasa konverzacia bude aj vedena v dokumentacii.
+
+**Získané informácie:**
+
+- porovnanie zadania a pravidiel predmetu so stavom kódu po druhej kontrole: hotové je jadro (vloženie, vyhľadanie,
+  mazanie so zlučovaním, evidencia voľných blokov v operačnej pamäti, sekvenčný výpis, tester), chýba celá aplikácia
+  POI Manager, finálna dokumentácia práce, obrázky v dokumentácii použitia AI a spustiteľný súbor
+- upozornenie na termín odovzdania (pondelok 7. 12. 2026 o 12:00) a na to, že chýbajúca náležitosť sa počíta ako
+  meškanie
+- návrh odstránenia limitu 64 bitov: heš ako neobmedzená postupnosť bitov po 64-bitových častiach
+  (`GetHash(int part)`), zoznam miest v kóde a testoch, ktoré zmena zasiahne, a povinnosť zdôvodniť zmenu
+  v dokumentácii
+- návrh POI časti: hešovací súbor podľa polohy s celými záznamami a hešovací súbor podľa ID so záznamom
+  (id, poloha), porovnanie s troma alternatívami, podmienka f ≥ 2 pre súbor podľa polohy, potrebné rozšírenia jadra
+- odhad počtu prístupov do súborov pri operáciách 1 až 5 (overí sa počítadlami čítaní a zápisov)
+- plán práce po fázach s výstupmi, spôsob spolupráce a riziká (obrázky v dokumentácii AI, .NET 10 na školských PC,
+  `Stack<T>` a pravidlo vlastných údajových štruktúr, uloženie indexu pri reštarte programu)
+- kód nevznikol
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** podklad pre rozhodnutia a postup pri dokončení S2.
+
+---
+
+## AI-31. Návrh odstránenia limitu 64 bitov
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Okej najprv prejdime k oprave toho čo máme. Tých 64 bitov... Ako pôjdeme na to? Ktoré časti kódu sa budú meniť? Aj vysvetli
+
+**Získané informácie:**
+
+- vysvetlenie súčasného limitu: `GetHash()` vracia `ulong`, trie siaha najviac do hĺbky 64 a pri zhode všetkých
+  64 bitov sa vkladanie odmietne; kontrola musí byť vopred aj preto, že v C# je `hash >> 64` to isté ako `hash >> 0`
+- tri varianty: bit hešu na požiadanie s dĺžkou určenou typom záznamu (`static abstract int HashBits`,
+  `int GetHashBit(int index)`), heš ako pole bajtov ľubovoľnej dĺžky a nekonečná postupnosť 64-bitových častí;
+  posledný variant je zamietnutý, lebo pri zázname s rovnakým hešovacím kľúčom (dva body POI na jednej polohe)
+  by štiepenie nikdy neskončilo
+- odporúčaný je prvý variant, zdôvodnenie, prečo štiepenie vždy skončí, a prečo hĺbka trie nepresiahne `HashBits`
+- zoznam zmien: `IRecord`, štyri miesta v `DynamicHashFile` (`FindExternal`, `SplitAndInsert`, kontrola kolízie,
+  výpis), štyri testovacie záznamy, `RandomTester`, `FixedTests` a nový test hešu dlhšieho ako 64 bitov
+- čo sa nemení: `Block`, `BlockFile` (64 v bitmape voľných blokov je veľkosť slova), vrcholy trie, mazanie
+  so zlučovaním
+- postup a rozdelenie práce, kód nevznikol
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** podklad pre úpravu jadra po pripomienke z kontroly a pre zdôvodnenie zmeny v dokumentácii.
+
+---
+
+## AI-32. Výber variantu a prerušená úprava kódu
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompty:**
+
+> Pojdeme s variantou A
+
+> Zle si ma pochopil nechcem aby si hned upravoval kod stale sa len rozpravame a zmeny robim zvacsa len ja
+
+**Získaný výstup:**
+
+- AI začala upravovať testovacie záznamy (`IntRecord`, `BadHashRecord`, `PersonRecord`) podľa variantu A, študent
+  úpravy odmietol skôr, ako sa zapísali
+- kód nevznikol, v projekte sa nič nezmenilo
+
+**Využitie:** dohodnutý variant A. Zmeny v kóde robí študent, AI ich vysvetľuje a kontroluje.
+
+---
+
+## AI-33. Postup pri zmene rozhrania `IRecord`
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Áno, krok 1
+
+**Získané informácie:**
+
+- čo v `IRecord` nahradiť: `ulong GetHash()` nahradia `static abstract int HashBits { get; }`
+  a `int GetHashBit(int index)`
+- zdôvodnenie: dĺžka hešu je vlastnosť typu ako `Size`, `int` 0/1 kvôli súčasnému porovnaniu `bit == 0`,
+  poradie bitov ostáva (bit 0 sa číta v koreni), požiadavka rovnakého hešu po reštarte ostáva
+- návrh komentárov a doplnenie odkazu na AI-31 v komentári rozhrania
+- ktoré chyby prekladu sa po zmene očakávajú a v ktorom kroku zmiznú
+- kód nevznikol, úpravu robí študent
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** podľa postupu študent upraví rozhranie `IRecord`.
+
+---
+
+## AI-34. Kontrola zmeneného rozhrania `IRecord`
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Hotovo, skontroluj
+
+**Získané informácie:**
+
+- signatúry `static abstract int HashBits { get; }` a `int GetHashBit(int index)` sú správne a `GetHash()` je
+  z rozhrania odstránené
+- nové členy nemajú komentár; spolu s `GetHash()` zmizla aj požiadavka, aby rovnaký kľúč dal rovnaký heš
+  po reštarte programu, odporúčané ju vrátiť
+- komentár o použití AI nad rozhraním stále odkazuje len na AI-2, odporúčané doplniť AI-31
+- preklad sa nespúšťal, chyby v záznamoch, jadre a testeri sú v tomto kroku očakávané
+- kontrola len čítaním, kód projektu AI nezmenila
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** študent podľa pripomienok doplní komentáre v `IRecord` a pokračuje krokom 2.
+
+---
+
+## AI-35. Postup pri úprave testovacích záznamov
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Áno, krok 2
+
+**Získané informácie:**
+
+- `IntRecord`: heš sú bity kľúča (`HashBits = 32`); prvých 32 bitov je rovnakých ako pri pôvodnom `(ulong)Key`,
+  preto sa tvar trie ani výsledky testov nezmenia
+- `BadHashRecord`: `HashBits = 3`, kolízie sú rovnaké ako pri pôvodnom `Key & 7`
+- `PersonRecord`: `HashBits = 64`, bity z FNV-1a; `GetHash()` ostáva ako vlastná metóda kvôli testu hodnôt
+- `FixedHashRecord`: heš 128 bitov (pribudne `HashHigh` s predvolenou hodnotou 0, veľkosť 20 B), aby sa dal
+  otestovať heš, ktorý sa líši až za 64. bitom; doterajšie volania konštruktora ostávajú platné
+- upozornenie na posun v C# (počet sa berie modulo 32 pri `int` a modulo 64 pri `ulong`) a prečo tu nevadí
+- ktoré chyby prekladu po kroku 2 ostanú (`DynamicHashFile`, `RandomTester`)
+- kód nevznikol, úpravu robí študent
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** podľa postupu študent upraví štyri testovacie záznamy.
+
+---
+
+## AI-36. Kontrola upravených testovacích záznamov
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Hotovo, skontroluj
+
+**Získané informácie:**
+
+- logika všetkých štyroch záznamov je správna: bity `IntRecord` a `BadHashRecord` zodpovedajú pôvodnému hešu,
+  `PersonRecord` berie bity z FNV-1a, `FixedHashRecord` číta bity 64 až 127 z `HashHigh` s odčítaním 64,
+  zápis a čítanie 20 B sedia s `Size`
+- žiadny z ôsmich nových členov nemá komentár o použití AI, hoci vznikli podľa postupu od AI (AI-35); pri zmenených
+  metódach `FixedHashRecord` chýba odkaz na AI-35
+- v `IRecord` stále chýbajú komentáre k novým členom a odkaz na AI-31 (z AI-34)
+- preklad sa nespúšťal, jadro sa ešte nepreloží, a preto sa nepreloží ani tester
+- kontrola len čítaním, kód projektu AI nezmenila
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** študent doplní komentáre o použití AI a pokračuje krokom 3.
+
+---
+
+## AI-37. Postup pri úprave jadra `DynamicHashFile`
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Áno, krok 3
+
+**Získané informácie:**
+
+- zoznam miest s číslami riadkov: zmazať konštantu `HashBits` a metódu `GetBit`, `FindExternal` prijme záznam
+  namiesto `ulong`, tri volania v `Insert`, `Find` a `Delete`, kontrola kolízie a cyklus v `SplitAndInsert`,
+  výpis (`Dump`, `DumpBlocks`, `FormatBits`)
+- tvar novej pomocnej metódy `SameHash`, ktorá porovná všetkých `T.HashBits` bitov
+- prečo je kontrola kolízie pred štiepením nutná: bez nej by sa pri zhodných hešoch cyklus štiepenia pýtal na bity
+  za koncom hešu a nikdy by neskončil
+- prečo `FindExternal` nepotrebuje kontrolu hĺbky: listy sú najviac v hĺbke `T.HashBits`
+- čo sa nemení (mazanie so zlučovaním, vrcholy trie, výpis trie, práca s blokmi) a ako overiť preklad samotného jadra
+- kód nevznikol, úpravu robí študent
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** podľa postupu študent upraví `DynamicHashFile`.
+
+---
+
+## AI-38. Kontrola upraveného jadra `DynamicHashFile`
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Hotovo, skontroluj
+
+**Získané informácie:**
+
+- všetkých šesť miest je upravených správne: bez konštanty `HashBits` a metódy `GetBit`, `FindExternal` prijíma
+  záznam, kontrola kolízie porovnáva celý heš cez `SameHash`, cyklus štiepenia a výpis čítajú `GetHashBit`
+- samotné jadro sa preložilo bez chýb a bez varovaní
+- `SameHash` nemá popis ani komentár o použití AI; pri zmenených metódach chýba odkaz na AI-37
+- komentár pri `InternalsVisibleTo` ešte spomína bity, ktoré tester už berie zo záznamu
+- otvorené z AI-34 a AI-36: komentáre v `IRecord` a komentáre o použití AI v testovacích záznamoch
+- testy sa nespúšťali, tester sa nepreloží až do kroku 4
+- kontrola čítaním a prekladom jadra, kód projektu AI nezmenila
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** jadro je pripravené, študent pokračuje krokom 4 (`RandomTester`).
+
+---
+
+## AI-39. Postup pri úprave `RandomTester`
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Áno, krok 4
+
+**Získané informácie:**
+
+- zoznam miest s číslami riadkov: referenčný slovník `_byHash` s kľúčom typu `string`, nová pomocná metóda
+  `HashText` (celý heš ako text bitov), `ExpectedDeleteTransfers`, cesta v `CheckAll` a `CheckExternal` ako reťazec
+  namiesto `ulong`, kontrola hĺbky cez `T.HashBits`
+- prečo `ulong` ako kľúč ani ako cesta nestačí: heš môže mať viac ako 64 bitov a `1UL << depth` sa pri hĺbke 64
+  a viac zacyklí; prečo text a nie pole bajtov (slovník porovnáva polia podľa odkazu)
+- po kroku 4 sa preloží celé riešenie; keďže sa bity hešu doterajších záznamov nezmenili, výsledky testov
+  s rovnakým seedom majú byť rovnaké ako pred zmenou
+- kód nevznikol, úpravu robí študent
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** podľa postupu študent upraví `RandomTester`.
+
+---
+
+## AI-40. Kontrola `RandomTester` a porovnanie testov s pôvodnou verziou
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> Hotovo, skontroluj
+
+**Získané informácie:**
+
+- všetky miesta v `RandomTester` sú upravené správne: slovník s kľúčom `string`, `HashText`, zostup trie
+  v `ExpectedDeleteTransfers`, cesta ako reťazec v `CheckAll` a `CheckExternal`, kontrola hĺbky cez `T.HashBits`
+- `HashText` nemá popis ani komentár o použití AI; pri zmenených metódach chýba odkaz na AI-39
+- celé riešenie sa preložilo v Release bez chýb a bez varovaní
+- tester bežal súčasne v upravenej verzii a v pôvodnej verzii z commitu `3e8565d` (kópia mimo repozitára),
+  výstupy sa porovnali
+- obe verzie prešli: 12 pevných testov, krátke behy a 25 scenárov (40 000 operácií na scenár, seed 12345);
+  výstupy sa zhodujú riadok po riadku okrem hlavičky ukážkového výpisu, kde je pri `IntRecord` namiesto `L=64`
+  teraz `L=32`; počty záznamov, mazaní aj odmietnutých kolízií sú rovnaké
+- hĺbku trie za 64. bitom tento beh ešte neoveruje, to je úlohou nového testu v kroku 5
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** overenie, že odstránenie limitu 64 bitov nezmenilo správanie doterajších záznamov.
+
+---
+
+## AI-41. Test hešu dlhšieho ako 64 bitov a doplnenie komentárov
+
+**Použitá AI:** Claude Opus 5.5 v aplikácii Claude, záložka Code.
+
+**Prompt:**
+
+> dopln ten test ty aj komentare
+
+**Získaný kód (úpravy od AI):**
+
+- `FixedTests.LongHash` (test 13): dva záznamy s f = 1, ktorých heše sa líšia až v bite 100; overuje 1 čítanie
+  a 2 zápisy pri štiepení, reťaz 100 interných vrcholov s prázdnymi bratmi, rozdelenie v hĺbke 100, hľadanie jedným
+  čítaním, hlavičku výpisu (`hĺbka D=101  L=128`) a zlúčenie trie späť na koreň po vymazaní (1 čítanie, 0 zápisov)
+- `RandomScenarios`: scenár „heš dlhší ako 64 bitov“ pre f = 1, 2, 3, 5, 10 so záznamami `FixedHashRecord`, ktorých
+  heš závisí len od kľúča a prvých 84 bitov je spoločných
+- `DeleteFixed` porovnáva aj `HashHigh`, test 13 je zaradený v `Program`, názov testu 4 už nespomína `GetBit`
+- komentáre o použití AI pri nových členoch záznamov (AI-35), pri `SameHash` (AI-37), `HashText` (AI-39) a odkazy
+  na AI-35, AI-37 a AI-39 pri zmenených metódach; komentáre k `HashBits` a `GetHashBit` v `IRecord` vrátane
+  požiadavky na rovnaký heš po reštarte; opravený komentár pri `InternalsVisibleTo`
+- pri úprave cez `sed` sa v štyroch súboroch zmenili konce riadkov na LF, AI ich vrátila na CRLF
+
+**Overenie:** riešenie sa preloží v Debug aj Release bez varovaní. Prešlo všetkých 13 pevných testov, krátke behy
+a 30 scenárov (40 000 operácií na scenár, seed 12345), z toho 5 nových scenárov s trie hlbšou ako 84. Na kópii mimo
+repozitára bolo porovnanie v `SameHash` zámerne obmedzené na 64 bitov a test 13 zlyhal s hlásením
+„Kolízia: záznamy majú rovnaký heš.“, test teda limit 64 bitov odhalí.
+
+**Obrázky:** doplniť pri tvorbe dokumentácie zo záznamu konverzácie.
+
+**Využitie:** dokončenie opravy limitu 64 bitov po pripomienke z kontroly.
