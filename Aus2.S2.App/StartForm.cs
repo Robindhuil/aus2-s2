@@ -43,7 +43,7 @@ internal sealed class StartForm : Form
 
         Label warning = new Label
         {
-            Text = "Súbory poi-poloha.bin a poi-id.bin v priečinku sa vytvoria nanovo.",
+            Text = "Súbory poi-poloha.bin, poi-id.bin a mesta.bin v priečinku sa vytvoria nanovo.",
             AutoSize = true,
             ForeColor = SystemColors.GrayText,
             Margin = new Padding(3, 8, 3, 3)

@@ -1,3 +1,4 @@
+using Aus2.S2.City;
 using Aus2.S2.Poi;
 
 namespace Aus2.S2.App;
@@ -17,6 +18,8 @@ internal sealed class MainForm : Form
     private readonly TextBox _lat = new TextBox { Text = "49.22315" };
     private readonly TextBox _lon = new TextBox { Text = "18.73941" };
     private readonly TextBox _id = new TextBox { Text = "1" };
+    private readonly TextBox _cityName = new TextBox { Text = "Žilina" };
+    private readonly NumericUpDown _cityPopulation = new NumericUpDown { Minimum = 0, Maximum = int.MaxValue, Value = 80000, ThousandsSeparator = true };
     private readonly NumericUpDown _count = new NumericUpDown { Minimum = 1, Maximum = 1_000_000, Value = 100, ThousandsSeparator = true };
     private readonly NumericUpDown _seed = new NumericUpDown { Minimum = 0, Maximum = int.MaxValue, Value = 1 };
     private readonly DataGridView _grid = new DataGridView();
@@ -54,6 +57,12 @@ internal sealed class MainForm : Form
         AddButton(left, "3. Upraviť označený bod…", EditPoi);
         AddButton(left, "4. Hľadať podľa id", FindById);
         AddButton(left, "5. Vyradiť bod podľa id", DeletePoi);
+
+        AddHeader(left, "Mestá (samostatný súbor)");
+        AddRow(left, "Názov:", _cityName);
+        AddRow(left, "Obyvatelia:", _cityPopulation);
+        AddButton(left, "Vložiť mesto", AddCity);
+        AddButton(left, "Hľadať mesto", FindCity);
 
         AddHeader(left, "Databáza");
         AddRow(left, "Počet bodov:", _count);
@@ -178,6 +187,43 @@ internal sealed class MainForm : Form
         }
     }
 
+    // ---------- mestá ----------
+
+    // vloží mesto do súboru miest; duplicitný názov sa odmietne
+    private void AddCity()
+    {
+        string name = _cityName.Text.Trim();
+        int population = (int)_cityPopulation.Value;
+        bool inserted = false;
+        if (!RunOperation("Vloženie mesta", () => inserted = _db.AddCity(name, population), city: true))
+            return;
+
+        if (inserted)
+            ShowCity("Vložené mesto " + name + " – " + population.ToString("N0") + " obyvateľov");
+        else
+            Input.Error(this, "Mesto " + name + " už existuje, nevložilo sa.");
+    }
+
+    // mesto podľa názvu
+    private void FindCity()
+    {
+        string name = _cityName.Text.Trim();
+        CityRecord? found = null;
+        if (!RunOperation("Hľadanie mesta", () => found = _db.FindCity(name), city: true))
+            return;
+
+        ShowCity(found != null
+            ? "Mesto " + found.Name + " – " + found.Population.ToString("N0") + " obyvateľov"
+            : "Mesto " + name + " neexistuje");
+    }
+
+    // mesto nepatrí do tabuľky bodov: tabuľka sa vyprázdni a výsledok je v nadpise
+    private void ShowCity(string text)
+    {
+        _grid.Rows.Clear();
+        _resultInfo.Text = text;
+    }
+
     // ---------- databáza ----------
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-63, AI-66)
@@ -287,9 +333,11 @@ internal sealed class MainForm : Form
     {
         using StringWriter posWriter = new StringWriter();
         using StringWriter idWriter = new StringWriter();
+        using StringWriter cityWriter = new StringWriter();
         _db.DumpPositionFile(posWriter);
         _db.DumpIdFile(idWriter);
-        using DumpForm form = new DumpForm(posWriter.ToString(), idWriter.ToString());
+        _db.DumpCityFile(cityWriter);
+        using DumpForm form = new DumpForm(posWriter.ToString(), idWriter.ToString(), cityWriter.ToString());
         form.ShowDialog(this);
     }
 
@@ -312,12 +360,15 @@ internal sealed class MainForm : Form
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-63, AI-68)
     // spustí operáciu nad databázou, chybu vstupu alebo súboru ukáže; do stavového riadku zapíše čítania a zápisy
     // oboch súborov, ktoré operácia urobila (rozdiel počítadiel pred a po)
-    private bool RunOperation(string name, Action action)
+    // city: operácia so súborom miest, cena sa ukáže za neho namiesto súborov bodov
+    private bool RunOperation(string name, Action action, bool city = false)
     {
         long positionReads = _db.PositionReads;
         long positionWrites = _db.PositionWrites;
         long idReads = _db.IdReads;
         long idWrites = _db.IdWrites;
+        long cityReads = _db.CityReads;
+        long cityWrites = _db.CityWrites;
         try
         {
             action();
@@ -331,9 +382,11 @@ internal sealed class MainForm : Form
         }
         finally
         {
-            _cost.Text = name + ": súbor podľa polohy " + (_db.PositionReads - positionReads) + " čítaní, " +
-                         (_db.PositionWrites - positionWrites) + " zápisov; súbor podľa id " + (_db.IdReads - idReads) +
-                         " čítaní, " + (_db.IdWrites - idWrites) + " zápisov";
+            _cost.Text = city
+                ? name + ": súbor miest " + (_db.CityReads - cityReads) + " čítaní, " + (_db.CityWrites - cityWrites) + " zápisov"
+                : name + ": súbor podľa polohy " + (_db.PositionReads - positionReads) + " čítaní, " +
+                  (_db.PositionWrites - positionWrites) + " zápisov; súbor podľa id " + (_db.IdReads - idReads) +
+                  " čítaní, " + (_db.IdWrites - idWrites) + " zápisov";
             UpdateStatus();
         }
     }

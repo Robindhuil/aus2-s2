@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Aus2.S2.City;
 
 namespace Aus2.S2.Poi;
 
@@ -11,15 +12,21 @@ public sealed class PoiDatabase : IDisposable
 {
     public const string PositionFileName = "poi-poloha.bin";
     public const string IdFileName = "poi-id.bin";
+    public const string CityFileName = "mesta.bin";
 
     // na jednej polohe môžu byť najviac 2 body (zadanie)
     private const int MaxPerPosition = 2;
+
+    // shortcut: blokovací faktor súboru miest je pevný, štartovacie okno zadáva len faktory súborov bodov
+    private const int CityBlockingFactor = 3;
 
     // znaky, ktoré by pokazili riadok CSV
     private static readonly char[] ForbiddenChars = { ';', '\n', '\r' };
 
     private readonly DynamicHashFile<PoiRecord> _byPosition;
     private readonly DynamicHashFile<PoiIdRecord> _byId;
+    // samostatný hešovací súbor miest s reťazcovým kľúčom, s bodmi POI nesúvisí
+    private readonly DynamicHashFile<CityRecord> _cities;
     private int _nextId = 1;
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55, AI-57)
@@ -38,18 +45,22 @@ public sealed class PoiDatabase : IDisposable
         Directory.CreateDirectory(directory);
         string posPath = Path.Combine(directory, PositionFileName);
         string idPath = Path.Combine(directory, IdFileName);
+        string cityPath = Path.Combine(directory, CityFileName);
         if (File.Exists(posPath)) File.Delete(posPath);
         if (File.Exists(idPath)) File.Delete(idPath);
+        if (File.Exists(cityPath)) File.Delete(cityPath);
 
         _byPosition = new DynamicHashFile<PoiRecord>(posPath, positionBlockingFactor, MaxPerPosition);
         try
         {
             _byId = new DynamicHashFile<PoiIdRecord>(idPath, idBlockingFactor);
+            _cities = new DynamicHashFile<CityRecord>(cityPath, CityBlockingFactor);
         }
         catch
         {
-            // súbor P je už otvorený, inak by ostal zamknutý
+            // už otvorené súbory by ostali zamknuté; _byId je null, ak zlyhal on sám
             _byPosition.Dispose();
+            _byId?.Dispose();
             throw;
         }
     }
@@ -60,6 +71,8 @@ public sealed class PoiDatabase : IDisposable
     public long PositionWrites => _byPosition.Writes;
     public long IdReads => _byId.Reads;
     public long IdWrites => _byId.Writes;
+    public long CityReads => _cities.Reads;
+    public long CityWrites => _cities.Writes;
     public bool HasUnsavedChanges { get; private set; }
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55, AI-57)
@@ -153,6 +166,25 @@ public sealed class PoiDatabase : IDisposable
         return deleted;
     }
 
+    // mesto do súboru miest; false, ak mesto s týmto názvom už existuje
+    // mestá nie sú v CSV, preto sa HasUnsavedChanges nemení
+    public bool AddCity(string name, int population)
+    {
+        CheckCityName(name);
+        if (population < 0)
+        {
+            throw new ArgumentException("Počet obyvateľov nesmie byť záporný.");
+        }
+        return _cities.Insert(new CityRecord(name, population));
+    }
+
+    // mesto podľa názvu; vzor má len kľúč, počet obyvateľov nerozhoduje
+    public CityRecord? FindCity(string name)
+    {
+        CheckCityName(name);
+        return _cities.Find(new CityRecord(name, 0));
+    }
+
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55, AI-57, AI-58)
     // bod z CSV s pôvodným id a dátumami; null = vložený, inak dôvod odmietnutia pre zoznam chýb
     // polia sa kontrolujú pred vytvorením záznamu, aby chyba mala slovenskú správu bez dodatku o parametri
@@ -209,6 +241,8 @@ public sealed class PoiDatabase : IDisposable
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55)
     public void DumpIdFile(TextWriter output) => _byId.Dump(output);
 
+    public void DumpCityFile(TextWriter output) => _cities.Dump(output);
+
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55)
     // volá sa po uložení do CSV
     public void MarkSaved() => HasUnsavedChanges = false;
@@ -218,6 +252,20 @@ public sealed class PoiDatabase : IDisposable
     {
         _byPosition.Dispose();
         _byId.Dispose();
+        _cities.Dispose();
+    }
+
+    // správy idú priamo do GUI, preto výnimka bez názvu parametra
+    private static void CheckCityName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw new ArgumentException("Názov mesta je povinný.");
+        }
+        if (name.Length > CityRecord.MaxNameLength)
+        {
+            throw new ArgumentException("Názov mesta môže mať najviac " + CityRecord.MaxNameLength + " znakov.");
+        }
     }
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-57)

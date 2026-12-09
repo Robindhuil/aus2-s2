@@ -5,7 +5,7 @@ namespace Aus2.S2.App;
 internal sealed class DumpForm : Form
 {
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-63)
-    public DumpForm(string positionDump, string idDump)
+    public DumpForm(string positionDump, string idDump, string cityDump)
     {
         Text = "Výpis súborov databázy";
         StartPosition = FormStartPosition.CenterParent;
@@ -14,6 +14,7 @@ internal sealed class DumpForm : Form
         TabControl tabs = new TabControl { Dock = DockStyle.Fill };
         tabs.TabPages.Add(CreatePage("Súbor podľa polohy (poi-poloha.bin)", positionDump));
         tabs.TabPages.Add(CreatePage("Súbor podľa id (poi-id.bin)", idDump));
+        tabs.TabPages.Add(CreatePage("Súbor miest (mesta.bin)", cityDump));
         Controls.Add(tabs);
     }
 
