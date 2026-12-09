@@ -17,12 +17,16 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
     private const int MinDumpBits = 8;
 
     private readonly BlockFile _file;
+    // oblasť preplňujúcich blokov; null = bez nej, kolízia skončí výnimkou a duplicitný kľúč sa odmietne
+    // shortcut: preplňujúce bloky poznajú len Insert a Find (zadanie), FindAll, Update a GetAll ich nevidia
+    private readonly BlockFile? _overflow;
     private readonly byte[] _buffer;
     private TrieNode _root;
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-50, AI-52)
     // maxSameHash: najviac k záznamov s rovnakým celým hešom, 1 ≤ k ≤ f; null = bez limitu, kolízia skončí výnimkou
-    public DynamicHashFile(string path, int blockingFactor, int? maxSameHash = null)
+    // overflowPath: súbor oblasti preplňujúcich blokov; s ňou súbor prijme aj nejedinečné kľúče
+    public DynamicHashFile(string path, int blockingFactor, int? maxSameHash = null, string? overflowPath = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(blockingFactor, 1);
         if (maxSameHash != null && (maxSameHash < 1 || maxSameHash > blockingFactor))
@@ -33,6 +37,18 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         MaxSameHash = maxSameHash;
         int blockSize = Block<T>.SizeInBytes(blockingFactor);
         _file = new BlockFile(path, blockSize);
+        if (overflowPath != null)
+        {
+            try
+            {
+                _overflow = new BlockFile(overflowPath, blockSize);
+            }
+            catch
+            {
+                _file.Dispose();
+                throw;
+            }
+        }
         _buffer = new byte[blockSize];
         _root = new ExternalNode(null);
     }
@@ -40,8 +56,8 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
     public int BlockingFactor { get; }
     public int? MaxSameHash { get; }
     public long Count { get; private set; }
-    public long Reads => _file.Reads;
-    public long Writes => _file.Writes;
+    public long Reads => _file.Reads + (_overflow?.Reads ?? 0);
+    public long Writes => _file.Writes + (_overflow?.Writes ?? 0);
     public int BlockCount => _file.BlockCount;
     public int FreeCount => _file.FreeCount;
     public int BlockSize => _file.BlockSize;
@@ -68,7 +84,8 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
 
         Block<T> block = ReadBlock(node.BlockIndex);
 
-        if (block.FindByKey(record) != null)
+        // s preplňujúcimi blokmi sú kľúče nejedinečné, duplicita sa nekontroluje
+        if (_overflow == null && block.FindByKey(record) != null)
         {
             return false;
         }
@@ -99,8 +116,40 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
             return true;
         }
 
+        // záznamy s rovnakým celým hešom sa štiepením nedajú rozdeliť, nový ide do preplňujúcich blokov listu
+        if (_overflow != null && AllSameHash(block, record))
+        {
+            InsertOverflow(node, record);
+            return true;
+        }
+
         SplitAndInsert(node, depth, block, record);
         return true;
+    }
+
+    // bloky sa do reťaze len pridávajú, voľné miesto môže mať iba posledný; 1 čítanie a 1 zápis
+    private void InsertOverflow(ExternalNode node, T record)
+    {
+        BlockFile overflow = _overflow!;
+        if (node.Overflow != null)
+        {
+            int last = node.Overflow[^1];
+            Block<T> lastBlock = ReadBlock(overflow, last);
+            if (lastBlock.ValidCount < BlockingFactor)
+            {
+                lastBlock.Add(record);
+                WriteBlock(overflow, last, lastBlock);
+                Count++;
+                return;
+            }
+        }
+
+        int index = overflow.Allocate();
+        Block<T> block = new Block<T>(BlockingFactor);
+        block.Add(record);
+        WriteBlock(overflow, index, block);
+        (node.Overflow ??= new List<int>()).Add(index);
+        Count++;
     }
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-6, AI-7, AI-37)
@@ -114,7 +163,22 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         }
 
         Block<T> block = ReadBlock(node.BlockIndex);
-        return block.FindByKey(key);
+        T? found = block.FindByKey(key);
+        if (found != null || node.Overflow == null)
+        {
+            return found;
+        }
+
+        // preplňujúce bloky listu po poradí, 1 čítanie na blok
+        foreach (int index in node.Overflow)
+        {
+            found = ReadBlock(_overflow!, index).FindByKey(key);
+            if (found != null)
+            {
+                return found;
+            }
+        }
+        return null;
     }
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-50, AI-52)
@@ -190,6 +254,12 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         if (node.RecordCount == 0)
         {
             return null;
+        }
+
+        // shortcut: mazanie a zlučovanie preplňujúce bloky nepoznajú, zadanie žiada len Insert a Find
+        if (node.Overflow != null)
+        {
+            throw new NotSupportedException("Mazanie z listu s preplňujúcimi blokmi nie je podporované.");
         }
 
         Block<T> block = ReadBlock(node.BlockIndex);
@@ -276,7 +346,8 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
             {
                 ExternalNode external = (ExternalNode)node;
                 string blockText = external.BlockIndex == BlockFile.NoBlock ? "žiadny" : external.BlockIndex.ToString();
-                output.WriteLine($"{label}  externý  blok={blockText}  počet={external.RecordCount}");
+                string overflowText = external.Overflow == null ? "" : "  preplňujúce=" + string.Join(",", external.Overflow);
+                output.WriteLine($"{label}  externý  blok={blockText}  počet={external.RecordCount}{overflowText}");
             }
         }
     }
@@ -359,19 +430,35 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
     }
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-6, AI-12)
-    internal Block<T> ReadBlock(int index)
+    internal Block<T> ReadBlock(int index) => ReadBlock(_file, index);
+
+    private Block<T> ReadBlock(BlockFile file, int index)
     {
-        _file.ReadBlock(index, _buffer);
+        file.ReadBlock(index, _buffer);
         Block<T> block = new Block<T>(BlockingFactor);
         block.ReadFrom(_buffer);
         return block;
     }
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-6)
-    private void WriteBlock(int index, Block<T> block)
+    private void WriteBlock(int index, Block<T> block) => WriteBlock(_file, index, block);
+
+    private void WriteBlock(BlockFile file, int index, Block<T> block)
     {
         block.WriteTo(_buffer);
-        _file.WriteBlock(index, _buffer);
+        file.WriteBlock(index, _buffer);
+    }
+
+    private static bool AllSameHash(Block<T> block, T record)
+    {
+        for (int i = 0; i < block.ValidCount; i++)
+        {
+            if (!SameHash(block.GetRecord(i), record))
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-37)
@@ -391,17 +478,7 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-9, AI-10, AI-13, AI-37)
     private void SplitAndInsert(ExternalNode node, int depth, Block<T> fullBlock, T record)
     {
-        bool allSameHash = true;
-        for (int i = 0; i < fullBlock.ValidCount; i++)
-        {
-            if (!SameHash(fullBlock.GetRecord(i), record))
-            {
-                allSameHash = false;
-                break;
-            }
-        }
-
-        if (allSameHash)
+        if (AllSameHash(fullBlock, record))
         {
             throw new InvalidOperationException("Kolízia: záznamy majú rovnaký heš.");
         }
@@ -496,6 +573,12 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
 
                 currentInternal.Left = leftNode;
                 currentInternal.Right = rightNode;
+
+                // preplňujúce bloky majú rovnaký heš ako všetky záznamy pôvodného bloku, idú s nimi
+                if (node.Overflow != null)
+                {
+                    (fullBlock.GetRecord(0).GetHashBit(currentDepth) == 0 ? leftNode : rightNode).Overflow = node.Overflow;
+                }
                 break;
             }
         }
@@ -524,7 +607,8 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         while (true)
         {
             ExternalNode? sibling = GetExternalSibling(top);
-            if (sibling == null || count + sibling.RecordCount > BlockingFactor)
+            // brat s preplňujúcimi blokmi sa nezlučuje, inak by sa reťaz stratila
+            if (sibling == null || sibling.Overflow != null || count + sibling.RecordCount > BlockingFactor)
             {
                 break;
             }
@@ -611,5 +695,9 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
     }
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2)
-    public void Dispose() => _file.Dispose();
+    public void Dispose()
+    {
+        _file.Dispose();
+        _overflow?.Dispose();
+    }
 }

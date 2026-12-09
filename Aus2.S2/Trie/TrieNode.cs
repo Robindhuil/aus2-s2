@@ -21,4 +21,6 @@ public sealed class ExternalNode(InternalNode? parent) : TrieNode(parent)
 {
     public int RecordCount { get; set; }
     public int BlockIndex { get; set; } = BlockFile.NoBlock;
+    // čísla preplňujúcich blokov listu v poradí; null = list ich nemá
+    public List<int>? Overflow { get; set; }
 }
