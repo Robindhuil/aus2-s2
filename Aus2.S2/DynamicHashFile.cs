@@ -181,6 +181,41 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         }
     }
 
+    // prepíše voľné bloky prázdnym blokom, aby na disku ostali len platné záznamy a súbor sa dal načítať cez ReadRecords
+    // volá sa pri zatvorení; počas operácií sa voľný blok nezapisuje, cena operácií sa nemení
+    public void ClearFreeBlocks()
+    {
+        Block<T> empty = new Block<T>(BlockingFactor);
+        for (int index = 0; index < BlockCount; index++)
+        {
+            if (IsFree(index))
+            {
+                WriteBlock(index, empty);
+            }
+        }
+    }
+
+    // všetky záznamy zo súboru po blokoch, bez trie a bez evidencie voľných blokov; voľné bloky musia byť prázdne (ClearFreeBlocks)
+    public static IEnumerable<T> ReadRecords(string path, int blockingFactor)
+    {
+        byte[] buffer = new byte[Block<T>.SizeInBytes(blockingFactor)];
+        using FileStream stream = File.OpenRead(path);
+        if (stream.Length % buffer.Length != 0)
+        {
+            throw new InvalidDataException("Dĺžka súboru nie je násobkom veľkosti bloku " + buffer.Length + " B, blokovací faktor nesedí so súborom.");
+        }
+        Block<T> block = new Block<T>(blockingFactor);
+        while (stream.Position < stream.Length)
+        {
+            stream.ReadExactly(buffer);
+            block.ReadFrom(buffer);
+            for (int i = 0; i < block.ValidCount; i++)
+            {
+                yield return block.GetRecord(i);
+            }
+        }
+    }
+
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-16, AI-17, AI-23, AI-37)
     // vymaže záznam s kľúčom a vráti ho; null, ak v súbore nie je. Najviac 2 čítania a 1 zápis
     public T? Delete(T key)

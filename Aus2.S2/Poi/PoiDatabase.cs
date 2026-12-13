@@ -21,6 +21,7 @@ public sealed class PoiDatabase : IDisposable
     private readonly DynamicHashFile<PoiRecord> _byPosition;
     private readonly DynamicHashFile<PoiIdRecord> _byId;
     private int _nextId = 1;
+    private bool _disposed;
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55, AI-57)
     // nová prázdna databáza v priečinku, staré súbory databázy sa zmažú; súbor P potrebuje f ≥ 2
@@ -199,6 +200,22 @@ public sealed class PoiDatabase : IDisposable
         return null;
     }
 
+    // body zo súboru podľa polohy (napr. z predchádzajúceho behu) ako pri načítaní CSV: s pôvodným id a dátumami,
+    // trie vznikne znova vkladaním; súbor musí mať rovnaký blokovací faktor ako súbor P tejto databázy
+    public List<string> ImportBin(string path)
+    {
+        List<string> errors = new List<string>();
+        foreach (PoiRecord p in DynamicHashFile<PoiRecord>.ReadRecords(path, _byPosition.BlockingFactor))
+        {
+            string? error = Import(p.Id, p.Name, p.Description, p.Lat, p.Lon, p.CreatedAt, p.UpdatedAt);
+            if (error != null)
+            {
+                errors.Add("Bod " + p.Id + ": " + error);
+            }
+        }
+        return errors;
+    }
+
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55)
     // všetky body pre CSV, 1 čítanie na obsadený blok súboru P
     public IEnumerable<PoiRecord> GetAll() => _byPosition.GetAll();
@@ -214,10 +231,24 @@ public sealed class PoiDatabase : IDisposable
     public void MarkSaved() => HasUnsavedChanges = false;
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-55)
+    // súbor P ostane na disku bez vymazaných bodov, aby sa dal znova načítať (ImportBin)
+    // druhé volanie nič nerobí: GUI volá Dispose aj na databázu, ktorú už zatvorilo neúspešné načítanie CSV
     public void Dispose()
     {
-        _byPosition.Dispose();
-        _byId.Dispose();
+        if (_disposed)
+        {
+            return;
+        }
+        _disposed = true;
+        try
+        {
+            _byPosition.ClearFreeBlocks();
+        }
+        finally
+        {
+            _byPosition.Dispose();
+            _byId.Dispose();
+        }
     }
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-57)
