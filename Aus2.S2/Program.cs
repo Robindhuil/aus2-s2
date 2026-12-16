@@ -2,69 +2,39 @@ using Aus2.S2;
 using Aus2.S2.Records;
 
 // Kód vytvorený s pomocou AI
-// konzolová aplikácia nad dynamickým hešovacím súborom: osoby s kľúčom meno + priezvisko a vekom
+// osoby s kľúčom meno + priezvisko a vekom v dynamickom hešovacom súbore: vytvorenie súboru, vloženie, hľadanie, načítanie
 const string Subor = "osoby.bin";
 const int BlokovaciFaktor = 3;
 
 // diakritika v konzole
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 
-Console.Write("n = nový súbor, l = načítaj existujúci súbor: ");
-bool nacitaj = Citaj() == "l";
-
-// súbor sa vždy vytvára nanovo, pri načítaní sa staré záznamy prečítajú pred zmazaním a vložia späť
-List<Osoba> stare = nacitaj && File.Exists(Subor)
-    ? DynamicHashFile<Osoba>.ReadRecords(Subor, BlokovaciFaktor).ToList()
-    : new List<Osoba>();
+// vytvorenie nového súboru, vloženie a hľadanie
 if (File.Exists(Subor))
 {
     File.Delete(Subor);
 }
-
-using DynamicHashFile<Osoba> osoby = new DynamicHashFile<Osoba>(Subor, BlokovaciFaktor);
-foreach (Osoba o in stare)
+using (DynamicHashFile<Osoba> osoby = new DynamicHashFile<Osoba>(Subor, BlokovaciFaktor))
 {
-    osoby.Insert(o);
-}
-Console.WriteLine("Osôb v súbore: " + osoby.Count);
-
-while (true)
-{
-    Console.Write("\n1 vlož, 2 nájdi, 0 koniec: ");
-    try
-    {
-        // null = koniec vstupu
-        switch (Console.ReadLine()?.Trim())
-        {
-            case "1":
-                Osoba nova = new Osoba(Citaj("Meno"), Citaj("Priezvisko"), int.Parse(Citaj("Vek")));
-                Console.WriteLine(osoby.Insert(nova) ? "Vložené." : "Osoba s týmto menom a priezviskom už existuje.");
-                break;
-            case "2":
-                Osoba? najdena = osoby.Find(new Osoba(Citaj("Meno"), Citaj("Priezvisko"), 0));
-                Console.WriteLine(najdena?.ToString() ?? "Nenájdené.");
-                break;
-            case "0":
-            case null:
-                return;
-        }
-    }
-    catch (Exception e) when (e is ArgumentException or FormatException)
-    {
-        Console.WriteLine("Chyba: " + e.Message);
-    }
+    osoby.Insert(new Osoba("Ján", "Kováč", 42));
+    osoby.Insert(new Osoba("Eva", "Nová", 30));
+    osoby.Insert(new Osoba("Peter", "Horváth", 25));
+    Console.WriteLine("Vložené osoby: " + osoby.Count);
+    Console.WriteLine(osoby.Find(new Osoba("Eva", "Nová", 0))?.ToString() ?? "Nenájdené.");
 }
 
-// Kód vytvorený s pomocou AI
-// koniec vstupu sa berie ako prázdny riadok
-static string Citaj(string? vyzva = null)
+// načítanie: záznamy zo súboru sa prečítajú a vložia do novej štruktúry (súbor sa vytvára vždy nanovo)
+List<Osoba> nacitane = DynamicHashFile<Osoba>.ReadRecords(Subor, BlokovaciFaktor).ToList();
+File.Delete(Subor);
+using DynamicHashFile<Osoba> znova = new DynamicHashFile<Osoba>(Subor, BlokovaciFaktor);
+foreach (Osoba o in nacitane)
 {
-    if (vyzva != null)
-    {
-        Console.Write(vyzva + ": ");
-    }
-    return Console.ReadLine()?.Trim() ?? "";
+    znova.Insert(o);
 }
+Console.WriteLine("Načítané osoby: " + znova.Count);
+Console.WriteLine(znova.Find(new Osoba("Ján", "Kováč", 0))?.ToString() ?? "Nenájdené.");
+Console.WriteLine(znova.Find(new Osoba("Peter", "Horváth", 0))?.ToString() ?? "Nenájdené.");
+Console.WriteLine(znova.Find(new Osoba("Nikto", "Nie", 0))?.ToString() ?? "Nenájdené.");
 
 // Kód vytvorený s pomocou AI
 // osoba, kľúč je meno + priezvisko
