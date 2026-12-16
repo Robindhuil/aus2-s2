@@ -484,3 +484,6 @@ $RECYCLE.BIN/
 # dátové súbory vytvorené pri testovaní hešovacieho súboru
 *.data
 *.index
+
+# dátový súbor konzolovej aplikácie
+osoby.bin
