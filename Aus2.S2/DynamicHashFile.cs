@@ -668,7 +668,6 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         }
     }
 
-    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2)
     // Kód vytvorený s pomocou AI
     // priame hešovanie: kolízia (plný blok) sa rieši otvoreným adresovaním, skúša sa ďalší blok
     private bool DirectInsert(T record)
@@ -721,5 +720,6 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         return (int)((hash % m + (ulong)attempt) % m);
     }
 
+    // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2)
     public void Dispose() => _file.Dispose();
 }
