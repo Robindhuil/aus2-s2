@@ -21,7 +21,7 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
     private TrieNode _root;
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-50, AI-52)
-    // maxSameHash: najviac k záznamov s rovnakým celým hešom, 1 ≤ k ≤ f; null = bez limitu, kolízia skončí výnimkou
+    // maxSameHash: najviac k záznamov s rovnakým celým hešom, 1 ≤ k ≤ f; null = bez limitu, nadbytočné idú do preplňujúcich blokov
     public DynamicHashFile(string path, int blockingFactor, int? maxSameHash = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(blockingFactor, 1);
@@ -49,7 +49,7 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
     public TrieNode Root => _root;
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-9, AI-10, AI-13, AI-37, AI-50, AI-52)
-    // false: kľúč už v súbore je, alebo je naplnený limit MaxSameHash
+    // kľúče môžu byť nejedinečné, duplicita sa nekontroluje; false: je naplnený limit MaxSameHash
     public bool Insert(T record)
     {
         var (node, depth) = FindExternal(record);
@@ -67,11 +67,6 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         }
 
         Block<T> block = ReadBlock(node.BlockIndex);
-
-        if (block.FindByKey(record) != null)
-        {
-            return false;
-        }
 
         // záznamy s rovnakým celým hešom majú rovnakú cestu v trie, sú teda všetky v tomto bloku
         if (MaxSameHash != null)
@@ -113,8 +108,13 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
             return null;
         }
 
-        Block<T> block = ReadBlock(node.BlockIndex);
-        return block.FindByKey(key);
+        T? found = ReadBlock(node.BlockIndex).FindByKey(key);
+        // potom preplňujúce bloky listu po poradí, 1 čítanie na blok
+        for (int i = 0; found == null && node.Overflow != null && i < node.Overflow.Count; i++)
+        {
+            found = ReadBlock(node.Overflow[i]).FindByKey(key);
+        }
+        return found;
     }
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-50, AI-52)
@@ -227,6 +227,12 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
             return null;
         }
 
+        // mazanie preplňujúce bloky nepozná (zadanie žiada len Insert a Find)
+        if (node.Overflow != null)
+        {
+            throw new NotSupportedException("Mazanie z listu s preplňujúcimi blokmi nie je riešené.");
+        }
+
         Block<T> block = ReadBlock(node.BlockIndex);
         T? removed = block.Remove(key);
 
@@ -311,7 +317,8 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
             {
                 ExternalNode external = (ExternalNode)node;
                 string blockText = external.BlockIndex == BlockFile.NoBlock ? "žiadny" : external.BlockIndex.ToString();
-                output.WriteLine($"{label}  externý  blok={blockText}  počet={external.RecordCount}");
+                string overflowText = external.Overflow == null ? "" : "  preplňujúce=" + string.Join(",", external.Overflow);
+                output.WriteLine($"{label}  externý  blok={blockText}  počet={external.RecordCount}{overflowText}");
             }
         }
     }
@@ -438,7 +445,9 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
 
         if (allSameHash)
         {
-            throw new InvalidOperationException("Kolízia: záznamy majú rovnaký heš.");
+            // štiepenie by ich nerozdelilo, nový záznam ide do preplňujúcich blokov listu
+            InsertOverflow(node, record);
+            return;
         }
 
         List<T> allRecords = new List<T>();
@@ -531,11 +540,45 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
 
                 currentInternal.Left = leftNode;
                 currentInternal.Right = rightNode;
+
+                // preplňujúce bloky majú rovnaký heš ako všetky záznamy pôvodného bloku, idú s nimi
+                if (node.Overflow != null)
+                {
+                    (fullBlock.GetRecord(0).GetHashBit(currentDepth) == 0 ? leftNode : rightNode).Overflow = node.Overflow;
+                }
                 break;
             }
         }
 
         ReplaceNode(node, topInternal);
+        Count++;
+    }
+
+    // oblasť preplňujúcich blokov: záznam, ktorý štiepenie nevie oddeliť (celý plný blok má rovnaký heš), ide do reťaze
+    // preplňujúcich blokov listu; bloky reťaze sú v tom istom súbore, ich čísla drží list v RAM (ExternalNode.Overflow)
+    // do posledného bloku reťaze, a keď je plný (alebo reťaz ešte nie je), do nového bloku na jej konci
+    // bloky sa do reťaze len pridávajú, voľné miesto môže mať iba posledný; 1 čítanie a 1 zápis
+    // shortcut: preplňujúce bloky poznajú len Insert a Find (zadanie); FindAll a Update ich nevidia, mazať z listu s reťazou sa nedá
+    private void InsertOverflow(ExternalNode node, T record)
+    {
+        if (node.Overflow != null)
+        {
+            int last = node.Overflow[^1];
+            Block<T> lastBlock = ReadBlock(last);
+            if (lastBlock.ValidCount < BlockingFactor)
+            {
+                lastBlock.Add(record);
+                WriteBlock(last, lastBlock);
+                Count++;
+                return;
+            }
+        }
+
+        int index = _file.Allocate();
+        Block<T> block = new Block<T>(BlockingFactor);
+        block.Add(record);
+        WriteBlock(index, block);
+        (node.Overflow ??= new List<int>()).Add(index);
         Count++;
     }
 
@@ -559,7 +602,8 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         while (true)
         {
             ExternalNode? sibling = GetExternalSibling(top);
-            if (sibling == null || count + sibling.RecordCount > BlockingFactor)
+            // brat s preplňujúcimi blokmi sa nezlučuje, inak by sa reťaz stratila
+            if (sibling == null || sibling.Overflow != null || count + sibling.RecordCount > BlockingFactor)
             {
                 break;
             }

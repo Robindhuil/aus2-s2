@@ -176,10 +176,12 @@ public sealed class PoiDatabase : IDisposable
 
         PoiRecord record = new PoiRecord(id, name, description, lat, lon, createdAt, updatedAt);
 
-        if (!_byId.Insert(new PoiIdRecord(record.Id, record.Lat, record.Lon)))
+        // hešovací súbor prijme aj rovnaký kľúč, duplicitné id sa preto hľadá vopred
+        if (_byId.Find(IdKey(id)) != null)
         {
             return "Duplicitné id.";
         }
+        _byId.Insert(new PoiIdRecord(record.Id, record.Lat, record.Lon));
 
         try
         {
