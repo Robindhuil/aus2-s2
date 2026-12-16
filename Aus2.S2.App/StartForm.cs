@@ -47,7 +47,7 @@ internal sealed class StartForm : Form
 
         Label warning = new Label
         {
-            Text = "Súbory poi-poloha.bin a poi-id.bin v priečinku sa vytvoria nanovo." + Environment.NewLine +
+            Text = "Súbory poi-poloha.bin, poi-id.bin a mesta.bin v priečinku sa vytvoria nanovo." + Environment.NewLine +
                    "Súbor .bin na načítanie musí mať rovnaký blokovací faktor súboru podľa polohy.",
             AutoSize = true,
             ForeColor = SystemColors.GrayText,
