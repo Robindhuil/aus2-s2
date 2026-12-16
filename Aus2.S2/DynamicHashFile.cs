@@ -22,7 +22,8 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-50, AI-52)
     // maxSameHash: najviac k záznamov s rovnakým celým hešom, 1 ≤ k ≤ f; null = bez limitu, kolízia skončí výnimkou
-    public DynamicHashFile(string path, int blockingFactor, int? maxSameHash = null)
+    // directBlocks: priame hešovanie s M blokmi vopred, adresa = heš mod M; null = dynamické hešovanie cez trie
+    public DynamicHashFile(string path, int blockingFactor, int? maxSameHash = null, int? directBlocks = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(blockingFactor, 1);
         if (maxSameHash != null && (maxSameHash < 1 || maxSameHash > blockingFactor))
@@ -35,8 +36,20 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
         _file = new BlockFile(path, blockSize);
         _buffer = new byte[blockSize];
         _root = new ExternalNode(null);
+
+        // Kód vytvorený s pomocou AI
+        DirectBlocks = directBlocks;
+        if (directBlocks != null)
+        {
+            Block<T> empty = new Block<T>(blockingFactor);
+            for (int i = 0; i < directBlocks; i++)
+            {
+                WriteBlock(_file.Allocate(), empty);
+            }
+        }
     }
 
+    public int? DirectBlocks { get; }
     public int BlockingFactor { get; }
     public int? MaxSameHash { get; }
     public long Count { get; private set; }
@@ -52,6 +65,11 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
     // false: kľúč už v súbore je, alebo je naplnený limit MaxSameHash
     public bool Insert(T record)
     {
+        if (DirectBlocks != null)
+        {
+            return DirectInsert(record);
+        }
+
         var (node, depth) = FindExternal(record);
 
         if (node.BlockIndex == BlockFile.NoBlock)
@@ -106,6 +124,11 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2, AI-6, AI-7, AI-37)
     public T? Find(T key)
     {
+        if (DirectBlocks != null)
+        {
+            return DirectFind(key);
+        }
+
         var (node, depth) = FindExternal(key);
 
         if (node.RecordCount == 0)
@@ -646,5 +669,57 @@ public sealed class DynamicHashFile<T> : IDisposable where T : class, IRecord<T>
     }
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2)
+    // Kód vytvorený s pomocou AI
+    // priame hešovanie: kolízia (plný blok) sa rieši otvoreným adresovaním, skúša sa ďalší blok
+    private bool DirectInsert(T record)
+    {
+        for (int attempt = 0; attempt < DirectBlocks; attempt++)
+        {
+            int index = DirectAddress(record, attempt);
+            Block<T> block = ReadBlock(index);
+            if (block.FindByKey(record) != null)
+            {
+                return false;
+            }
+            if (block.ValidCount < BlockingFactor)
+            {
+                block.Add(record);
+                WriteBlock(index, block);
+                Count++;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Kód vytvorený s pomocou AI
+    // neplný blok znamená, že ďalej sa už nevkladalo
+    private T? DirectFind(T key)
+    {
+        for (int attempt = 0; attempt < DirectBlocks; attempt++)
+        {
+            Block<T> block = ReadBlock(DirectAddress(key, attempt));
+            T? found = block.FindByKey(key);
+            if (found != null || block.ValidCount < BlockingFactor)
+            {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    // Kód vytvorený s pomocou AI
+    // heš poskladaný z bitov záznamu, adresa = (heš mod M + pokus) mod M
+    private int DirectAddress(T record, int attempt)
+    {
+        ulong hash = 0;
+        for (int i = 0; i < Math.Min(T.HashBits, 64); i++)
+        {
+            hash |= (ulong)record.GetHashBit(i) << i;
+        }
+        ulong m = (ulong)DirectBlocks!.Value;
+        return (int)((hash % m + (ulong)attempt) % m);
+    }
+
     public void Dispose() => _file.Dispose();
 }

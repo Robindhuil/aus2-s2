@@ -2,9 +2,10 @@ using Aus2.S2;
 using Aus2.S2.Records;
 
 // Kód vytvorený s pomocou AI
-// osoby s kľúčom meno + priezvisko a vekom v dynamickom hešovacom súbore: vytvorenie súboru, vloženie, hľadanie, načítanie
+// osoby s kľúčom meno + priezvisko a vekom, priame hešovanie v DynamicHashFile: vytvorenie súboru, vloženie, hľadanie, načítanie
 const string Subor = "osoby.bin";
 const int BlokovaciFaktor = 3;
+const int PocetBlokov = 5;
 
 // diakritika v konzole
 Console.OutputEncoding = System.Text.Encoding.UTF8;
@@ -14,7 +15,7 @@ if (File.Exists(Subor))
 {
     File.Delete(Subor);
 }
-using (DynamicHashFile<Osoba> osoby = new DynamicHashFile<Osoba>(Subor, BlokovaciFaktor))
+using (DynamicHashFile<Osoba> osoby = new DynamicHashFile<Osoba>(Subor, BlokovaciFaktor, directBlocks: PocetBlokov))
 {
     osoby.Insert(new Osoba("Ján", "Kováč", 42));
     osoby.Insert(new Osoba("Eva", "Nová", 30));
@@ -26,7 +27,7 @@ using (DynamicHashFile<Osoba> osoby = new DynamicHashFile<Osoba>(Subor, Blokovac
 // načítanie: záznamy zo súboru sa prečítajú a vložia do novej štruktúry (súbor sa vytvára vždy nanovo)
 List<Osoba> nacitane = DynamicHashFile<Osoba>.ReadRecords(Subor, BlokovaciFaktor).ToList();
 File.Delete(Subor);
-using DynamicHashFile<Osoba> znova = new DynamicHashFile<Osoba>(Subor, BlokovaciFaktor);
+using DynamicHashFile<Osoba> znova = new DynamicHashFile<Osoba>(Subor, BlokovaciFaktor, directBlocks: PocetBlokov);
 foreach (Osoba o in nacitane)
 {
     znova.Insert(o);
