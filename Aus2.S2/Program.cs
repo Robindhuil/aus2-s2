@@ -1,11 +1,10 @@
+using Aus2.S2;
 using Aus2.S2.Records;
-using Aus2.S2.Storage;
 
 // Kód vytvorený s pomocou AI
-// osoby s kľúčom meno + priezvisko a vekom v priamom (statickom) hešovacom súbore: vytvorenie, vloženie, hľadanie, načítanie
+// osoby s kľúčom meno + priezvisko a vekom v dynamickom hešovacom súbore: vytvorenie súboru, vloženie, hľadanie, načítanie
 const string Subor = "osoby.bin";
 const int BlokovaciFaktor = 3;
-const int PocetBlokov = 5;
 
 // diakritika v konzole
 Console.OutputEncoding = System.Text.Encoding.UTF8;
@@ -15,110 +14,27 @@ if (File.Exists(Subor))
 {
     File.Delete(Subor);
 }
-using (PriamyHesovaciSubor osoby = new PriamyHesovaciSubor(Subor, BlokovaciFaktor, PocetBlokov, novy: true))
+using (DynamicHashFile<Osoba> osoby = new DynamicHashFile<Osoba>(Subor, BlokovaciFaktor))
 {
     osoby.Insert(new Osoba("Ján", "Kováč", 42));
     osoby.Insert(new Osoba("Eva", "Nová", 30));
     osoby.Insert(new Osoba("Peter", "Horváth", 25));
+    Console.WriteLine("Vložené osoby: " + osoby.Count);
     Console.WriteLine(osoby.Find(new Osoba("Eva", "Nová", 0))?.ToString() ?? "Nenájdené.");
 }
 
-// načítanie: otvorí sa existujúci súbor a hľadá sa priamo v ňom
-using (PriamyHesovaciSubor nacitany = new PriamyHesovaciSubor(Subor, BlokovaciFaktor, PocetBlokov, novy: false))
+// načítanie: záznamy zo súboru sa prečítajú a vložia do novej štruktúry (súbor sa vytvára vždy nanovo)
+List<Osoba> nacitane = DynamicHashFile<Osoba>.ReadRecords(Subor, BlokovaciFaktor).ToList();
+File.Delete(Subor);
+using DynamicHashFile<Osoba> znova = new DynamicHashFile<Osoba>(Subor, BlokovaciFaktor);
+foreach (Osoba o in nacitane)
 {
-    Console.WriteLine(nacitany.Find(new Osoba("Ján", "Kováč", 0))?.ToString() ?? "Nenájdené.");
-    Console.WriteLine(nacitany.Find(new Osoba("Peter", "Horváth", 0))?.ToString() ?? "Nenájdené.");
-    Console.WriteLine(nacitany.Find(new Osoba("Nikto", "Nie", 0))?.ToString() ?? "Nenájdené.");
+    znova.Insert(o);
 }
-
-// Kód vytvorený s pomocou AI
-// priamy hešovací súbor: M blokov vopred, adresa bloku = heš mod M
-// kolízia (plný blok) sa rieši otvoreným adresovaním: skúša sa ďalší blok
-public sealed class PriamyHesovaciSubor : IDisposable
-{
-    private readonly BlockFile _file;
-    private readonly byte[] _buffer;
-    private readonly int _f;
-    private readonly int _m;
-
-    // Kód vytvorený s pomocou AI
-    // novy: vytvorí súbor s M prázdnymi blokmi, inak otvorí existujúci
-    public PriamyHesovaciSubor(string path, int f, int m, bool novy)
-    {
-        _f = f;
-        _m = m;
-        _file = new BlockFile(path, Block<Osoba>.SizeInBytes(f), open: !novy);
-        _buffer = new byte[_file.BlockSize];
-        if (novy)
-        {
-            Block<Osoba> prazdny = new Block<Osoba>(f);
-            for (int i = 0; i < m; i++)
-            {
-                Zapis(_file.Allocate(), prazdny);
-            }
-        }
-    }
-
-    // Kód vytvorený s pomocou AI
-    // false: kľúč už existuje alebo sú všetky bloky plné
-    public bool Insert(Osoba osoba)
-    {
-        for (int i = 0; i < _m; i++)
-        {
-            int adresa = Adresa(osoba, i);
-            Block<Osoba> blok = Citaj(adresa);
-            if (blok.FindByKey(osoba) != null)
-            {
-                return false;
-            }
-            if (blok.ValidCount < _f)
-            {
-                blok.Add(osoba);
-                Zapis(adresa, blok);
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // Kód vytvorený s pomocou AI
-    // neplný blok znamená, že ďalej sa už nevkladalo
-    public Osoba? Find(Osoba kluc)
-    {
-        for (int i = 0; i < _m; i++)
-        {
-            Block<Osoba> blok = Citaj(Adresa(kluc, i));
-            Osoba? najdena = blok.FindByKey(kluc);
-            if (najdena != null || blok.ValidCount < _f)
-            {
-                return najdena;
-            }
-        }
-        return null;
-    }
-
-    public void Dispose() => _file.Dispose();
-
-    // Kód vytvorený s pomocou AI
-    // i-ty pokus: heš mod M posunutý o i blokov
-    private int Adresa(Osoba osoba, int i) => (int)((osoba.Hash % (ulong)_m + (ulong)i) % (ulong)_m);
-
-    // Kód vytvorený s pomocou AI
-    private Block<Osoba> Citaj(int adresa)
-    {
-        _file.ReadBlock(adresa, _buffer);
-        Block<Osoba> blok = new Block<Osoba>(_f);
-        blok.ReadFrom(_buffer);
-        return blok;
-    }
-
-    // Kód vytvorený s pomocou AI
-    private void Zapis(int adresa, Block<Osoba> blok)
-    {
-        blok.WriteTo(_buffer);
-        _file.WriteBlock(adresa, _buffer);
-    }
-}
+Console.WriteLine("Načítané osoby: " + znova.Count);
+Console.WriteLine(znova.Find(new Osoba("Ján", "Kováč", 0))?.ToString() ?? "Nenájdené.");
+Console.WriteLine(znova.Find(new Osoba("Peter", "Horváth", 0))?.ToString() ?? "Nenájdené.");
+Console.WriteLine(znova.Find(new Osoba("Nikto", "Nie", 0))?.ToString() ?? "Nenájdené.");
 
 // Kód vytvorený s pomocou AI
 // osoba, kľúč je meno + priezvisko
@@ -148,9 +64,6 @@ public sealed class Osoba : IRecord<Osoba>
     public string Meno { get; }
     public string Priezvisko { get; }
     public int Vek { get; }
-
-    // heš kľúča pre adresu bloku
-    public ulong Hash => _hash;
 
     public static int Size => MenoSize + PriezviskoSize + sizeof(int);
 

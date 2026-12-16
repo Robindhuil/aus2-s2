@@ -14,13 +14,11 @@ public sealed class BlockFile : IDisposable
     private readonly List<ulong> _freeBits = new List<ulong>();
 
     // Kód vytvorený s pomocou AI, zdokumentované v dokumentácii použitia AI (AI-2)
-    // open: otvorí existujúci súbor, počet blokov sa zistí z jeho dĺžky
-    public BlockFile(string path, int blockSize, bool open = false)
+    public BlockFile(string path, int blockSize)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(blockSize, 1);
         BlockSize = blockSize;
-        _stream = new FileStream(path, open ? FileMode.Open : FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, bufferSize: 0);
-        BlockCount = (int)(_stream.Length / blockSize);
+        _stream = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, bufferSize: 0);
     }
 
     public int BlockSize { get; }
