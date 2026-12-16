@@ -30,7 +30,7 @@ Console.WriteLine("Osôb v súbore: " + osoby.Count);
 
 while (true)
 {
-    Console.Write("\n1 vlož, 2 nájdi, 3 generuj, 0 koniec: ");
+    Console.Write("\n1 vlož, 2 nájdi, 0 koniec: ");
     try
     {
         // null = koniec vstupu
@@ -44,9 +44,6 @@ while (true)
                 Osoba? najdena = osoby.Find(new Osoba(Citaj("Meno"), Citaj("Priezvisko"), 0));
                 Console.WriteLine(najdena?.ToString() ?? "Nenájdené.");
                 break;
-            case "3":
-                Generuj(int.Parse(Citaj("Počet")));
-                break;
             case "0":
             case null:
                 return;
@@ -55,23 +52,6 @@ while (true)
     catch (Exception e) when (e is ArgumentException or FormatException)
     {
         Console.WriteLine("Chyba: " + e.Message);
-    }
-}
-
-// Kód vytvorený s pomocou AI
-// náhodné osoby; číslo v priezvisku drží kľúč jedinečný
-void Generuj(int pocet)
-{
-    string[] mena = { "Peter", "Jana", "Martin", "Eva", "Tomáš", "Lucia" };
-    string[] priezviska = { "Novák", "Horváth", "Kováč", "Varga", "Tóth", "Baláž" };
-    Random rnd = new Random();
-    for (int i = 0; i < pocet; i++)
-    {
-        Osoba o = new Osoba(mena[rnd.Next(mena.Length)], priezviska[rnd.Next(priezviska.Length)] + osoby.Count, rnd.Next(1, 100));
-        if (osoby.Insert(o))
-        {
-            Console.WriteLine(o);
-        }
     }
 }
 
